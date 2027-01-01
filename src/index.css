@@ -30,7 +30,7 @@
   --animate-sheet-in: sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-pop-in: pop-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-fade-in: fade-in 0.2s ease-out;
-  --animate-rise-in: rise-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-rise-in: rise-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 
   @keyframes sheet-in {
     from { transform: translateY(100%); }

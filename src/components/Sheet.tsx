@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { CloseIcon } from './Icon'
 
@@ -15,6 +16,10 @@ let openSheets = 0
 /**
  * Modal surface: a bottom sheet on phones, a centred dialog from `sm` up.
  * Closes on backdrop click or Escape, and holds the page still behind it.
+ *
+ * Rendered into <body> so it always covers the viewport, wherever it's
+ * declared: a `position: fixed` element inside a transformed ancestor (an
+ * animating tab, say) would otherwise be positioned against that ancestor.
  */
 export default function Sheet({ title, onClose, children }: SheetProps) {
   const titleId = useId()
@@ -51,7 +56,7 @@ export default function Sheet({ title, onClose, children }: SheetProps) {
     }
   }, [])
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/45 backdrop-blur-[2px] animate-fade-in sm:p-6"
       onClick={onClose}
@@ -90,6 +95,7 @@ export default function Sheet({ title, onClose, children }: SheetProps) {
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
