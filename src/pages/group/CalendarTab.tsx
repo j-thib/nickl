@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import MonthBar from '../../components/MonthBar'
-import ExpenseRow from './ExpenseRow'
+import SectionHead from '../../components/SectionHead'
+import ExpenseRow, { ExpenseList } from './ExpenseRow'
 import { UNCATEGORIZED_COLOR, withAlpha } from '../../lib/categories'
 import {
   dateInMonth,
@@ -12,6 +13,7 @@ import {
   monthKey,
   monthLabel,
   shiftMonth,
+  todayISO,
 } from '../../lib/dates'
 import { formatUSD, formatUSDShort } from '../../lib/money'
 import type { CategoryMap, ExpenseWithSplits } from './types'
@@ -132,181 +134,215 @@ export default function CalendarTab({
 
   const selectedItems = selectedDay ? (byDay[selectedDay] ?? []) : []
 
+  const today = todayISO()
+  const todayDay = monthKey(today) === month ? dayOfMonth(today) : null
+
   return (
     <>
       <MonthBar month={month} setMonth={setMonth} months={months} />
 
-      <div className="flex flex-col items-center pt-3 pb-4">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-          {monthLabel(month)}
-        </span>
-        <span className="font-mono tabular text-[34px] font-semibold leading-tight tracking-tight text-ink">
-          {formatUSD(total)}
-        </span>
-        {delta !== null && (
-          <span
-            className={`text-[11.5px] font-semibold ${
-              delta > 0 ? 'text-accent' : 'text-brand'
-            }`}
-          >
-            {delta > 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(0)}% vs{' '}
-            {monthAbbr(previousKey)}
-          </span>
-        )}
-        {total > 0 && perPerson.length > 0 && (
-          <span className="mt-1.5 flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-muted">
-            {perPerson.map((p, i) => (
-              <Fragment key={p.uid}>
-                {i > 0 && (
-                  <span aria-hidden="true" className="text-muted/45">
-                    ·
-                  </span>
-                )}
-                <span className="whitespace-nowrap">
-                  {p.name}:{' '}
-                  <span className="font-mono tabular font-semibold text-ink/75">
-                    {formatUSD(p.amount)}
-                  </span>
-                </span>
-              </Fragment>
-            ))}
-          </span>
-        )}
-      </div>
-
-      <div className="bg-card border border-black/[.045] rounded-[18px] px-3 pt-3.5 pb-3">
-        <div className="grid grid-cols-7 gap-1 mb-1.5">
-          {DOW.map((d, i) => (
-            <span
-              key={i}
-              className="text-center text-[10px] font-semibold text-muted"
-            >
-              {d}
+      <div className="lg:mt-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+        <div className="min-w-0">
+          <div className="flex flex-col items-center pt-4 pb-5 lg:pt-0">
+            <span className="eyebrow">{monthLabel(month)}</span>
+            <span className="font-mono tabular text-[36px] font-semibold leading-tight tracking-tight text-ink">
+              {formatUSD(total)}
             </span>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {cells.map((day, i) => {
-            if (day === null) return <span key={`pad-${i}`} className="aspect-square" />
-
-            const items = byDay[day] ?? []
-            const sum = dayTotals[day] ?? 0
-            const active = selectedDay === day
-            const heaviest = items.length
-              ? items.reduce((a, b) => (Number(b.amount) > Number(a.amount) ? b : a))
-              : null
-            const tint = heaviest?.category_id
-              ? (categoryMap[heaviest.category_id]?.color ?? UNCATEGORIZED_COLOR)
-              : UNCATEGORIZED_COLOR
-            // Square-root so a single huge outlier doesn't flatten the rest.
-            const intensity = sum > 0 ? 0.12 + 0.55 * Math.sqrt(sum / heaviestDay) : 0
-
-            return (
-              <button
-                key={day}
-                type="button"
-                disabled={sum === 0}
-                onClick={() => setSelectedDay(active ? null : day)}
-                aria-pressed={active}
-                aria-label={`${monthAbbr(month)} ${day}${
-                  sum > 0 ? `, ${formatUSD(sum)}` : ', no expenses'
-                }`}
-                style={
-                  sum > 0 && !active ? { background: withAlpha(tint, intensity) } : undefined
-                }
-                className={`aspect-square min-w-0 rounded-[10px] border border-transparent flex flex-col items-center justify-center gap-px text-xs transition ${
-                  active
-                    ? 'bg-ink text-card'
-                    : sum > 0
-                      ? 'text-ink font-semibold hover:border-black/[.18]'
-                      : 'text-muted'
+            {delta !== null && (
+              <span
+                className={`mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-semibold ${
+                  delta > 0
+                    ? 'bg-accent/10 text-accent-dark'
+                    : 'bg-brand/10 text-brand'
                 }`}
               >
-                <span className="leading-none">{day}</span>
-                {sum > 0 && (
-                  <span className="font-mono text-[8px] font-semibold leading-none opacity-75">
-                    {formatUSDShort(sum)}
-                  </span>
-                )}
-              </button>
+                {delta > 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(0)}% vs{' '}
+                {monthAbbr(previousKey)}
+              </span>
+            )}
+            {total > 0 && perPerson.length > 0 && (
+              <span className="mt-2 flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-[12px] text-muted">
+                {perPerson.map((p, i) => (
+                  <Fragment key={p.uid}>
+                    {i > 0 && (
+                      <span aria-hidden="true" className="text-muted/45">
+                        ·
+                      </span>
+                    )}
+                    <span className="whitespace-nowrap">
+                      {p.name}:{' '}
+                      <span className="font-mono tabular font-semibold text-ink/75">
+                        {formatUSD(p.amount)}
+                      </span>
+                    </span>
+                  </Fragment>
+                ))}
+              </span>
+            )}
+          </div>
+
+          <div className="card rounded-3xl px-3 pt-3.5 pb-3 sm:p-4">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
+              {DOW.map((d, i) => (
+                <span
+                  key={i}
+                  className="text-center text-[10px] font-semibold text-muted"
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+              {cells.map((day, i) => {
+                if (day === null)
+                  return <span key={`pad-${i}`} className="aspect-square" />
+
+                const items = byDay[day] ?? []
+                const sum = dayTotals[day] ?? 0
+                const active = selectedDay === day
+                const isToday = todayDay === day
+                const heaviest = items.length
+                  ? items.reduce((a, b) =>
+                      Number(b.amount) > Number(a.amount) ? b : a,
+                    )
+                  : null
+                const tint = heaviest?.category_id
+                  ? (categoryMap[heaviest.category_id]?.color ??
+                    UNCATEGORIZED_COLOR)
+                  : UNCATEGORIZED_COLOR
+                // Square-root so a single huge outlier doesn't flatten the rest.
+                const intensity =
+                  sum > 0 ? 0.12 + 0.55 * Math.sqrt(sum / heaviestDay) : 0
+
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    disabled={sum === 0}
+                    onClick={() => setSelectedDay(active ? null : day)}
+                    aria-pressed={active}
+                    aria-current={isToday ? 'date' : undefined}
+                    aria-label={`${monthAbbr(month)} ${day}${
+                      sum > 0 ? `, ${formatUSD(sum)}` : ', no expenses'
+                    }`}
+                    style={
+                      sum > 0 && !active
+                        ? { background: withAlpha(tint, intensity) }
+                        : undefined
+                    }
+                    className={`aspect-square min-w-0 rounded-[10px] sm:rounded-xl border flex flex-col items-center justify-center gap-px sm:gap-0.5 text-xs sm:text-[13px] transition ${
+                      isToday && !active
+                        ? 'border-ink/55'
+                        : 'border-transparent'
+                    } ${
+                      active
+                        ? 'bg-ink text-card shadow-raised'
+                        : sum > 0
+                          ? 'text-ink font-semibold hover:border-black/25'
+                          : 'text-muted'
+                    }`}
+                  >
+                    <span className="leading-none">{day}</span>
+                    {sum > 0 && (
+                      <span className="font-mono text-[8px] sm:text-[10px] font-semibold leading-none opacity-75">
+                        {formatUSDShort(sum)}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          {/* On phones a selected day takes the trend's place; on desktop
+              there's room for both. */}
+          <section className={selectedDay ? 'hidden lg:block' : undefined}>
+            <SectionHead
+              label={`Last ${TREND_MONTHS} months`}
+              className="pt-6 lg:pt-1"
+            />
+            <div className="card rounded-3xl flex items-end gap-1.5 sm:gap-2.5 px-3 sm:px-4 py-4">
+              {trend.map((t) => {
+                const active = t.key === month
+                const selectable = months.includes(t.key)
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    disabled={!selectable}
+                    onClick={() => setMonth(t.key)}
+                    aria-label={`${monthLabel(t.key)}, ${formatUSD(t.total)}`}
+                    aria-pressed={active}
+                    className="group flex-1 flex flex-col items-center gap-1.5 rounded-lg disabled:opacity-45"
+                  >
+                    <span
+                      className={`font-mono text-[9px] sm:text-[11px] font-semibold ${
+                        active ? 'text-ink' : 'text-muted'
+                      }`}
+                    >
+                      {t.total > 0 ? formatUSDShort(t.total) : '—'}
+                    </span>
+                    <span className="w-full h-[74px] lg:h-[120px] rounded-lg bg-black/[.045] flex items-end overflow-hidden">
+                      <span
+                        className={`w-full rounded-lg transition-all duration-300 ${
+                          active
+                            ? 'bg-brand'
+                            : 'bg-brand/35 group-hover:bg-brand/55'
+                        }`}
+                        style={{ height: `${(t.total / trendMax) * 100}%` }}
+                      />
+                    </span>
+                    <span
+                      className={`text-[10px] sm:text-[11.5px] ${
+                        active ? 'text-ink font-semibold' : 'text-muted'
+                      }`}
+                    >
+                      {monthAbbr(t.key)}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {selectedDay ? (
+            <section className="animate-rise-in">
+              <SectionHead
+                label={`${formatWeekday(dateInMonth(month, selectedDay))}, ${monthAbbr(month)} ${selectedDay}`}
+                trailing={
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDay(null)}
+                    className="-my-2 px-2 py-2 text-[12px] font-semibold text-brand hover:text-brand-dark normal-case tracking-normal"
+                  >
+                    Clear
+                  </button>
+                }
+              />
+              <ExpenseList>
+                {selectedItems.map((e) => (
+                  <ExpenseRow
+                    key={e.id}
+                    expense={e}
+                    categories={categoryMap}
+                    nameById={nameById}
+                    memberCount={memberCount}
+                    onOpen={e.created_by === currentUserId ? onOpen : undefined}
+                  />
+                ))}
+              </ExpenseList>
+            </section>
+          ) : (
+            total > 0 && (
+              <p className="hidden lg:block px-1 pt-5 text-[13px] text-muted">
+                Select a day on the calendar to see what was spent.
+              </p>
             )
-          })}
+          )}
         </div>
       </div>
-
-      {selectedDay ? (
-        <section className="mt-5">
-          <div className="flex items-baseline justify-between gap-3 px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            <span>
-              {formatWeekday(dateInMonth(month, selectedDay))},{' '}
-              {monthAbbr(month)} {selectedDay}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedDay(null)}
-              className="text-[11.5px] font-semibold text-brand hover:text-brand-dark normal-case tracking-normal"
-            >
-              Clear
-            </button>
-          </div>
-          <ul className="flex flex-col gap-2">
-            {selectedItems.map((e) => (
-              <ExpenseRow
-                key={e.id}
-                expense={e}
-                categories={categoryMap}
-                nameById={nameById}
-                memberCount={memberCount}
-                onOpen={e.created_by === currentUserId ? onOpen : undefined}
-              />
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <section className="mt-5">
-          <div className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Last {TREND_MONTHS} months
-          </div>
-          <div className="flex items-end gap-1.5 bg-card border border-black/[.045] rounded-[18px] px-3 py-3.5">
-            {trend.map((t) => {
-              const active = t.key === month
-              const selectable = months.includes(t.key)
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  disabled={!selectable}
-                  onClick={() => setMonth(t.key)}
-                  className="flex-1 flex flex-col items-center gap-1.5 disabled:opacity-45"
-                >
-                  <span
-                    className={`font-mono text-[9px] font-semibold ${
-                      active ? 'text-ink' : 'text-muted'
-                    }`}
-                  >
-                    {t.total > 0 ? formatUSDShort(t.total) : '—'}
-                  </span>
-                  <span className="w-full h-[74px] rounded-md bg-black/[.045] flex items-end overflow-hidden">
-                    <span
-                      className={`w-full rounded-md transition-all ${
-                        active ? 'bg-brand' : 'bg-brand/35'
-                      }`}
-                      style={{ height: `${(t.total / trendMax) * 100}%` }}
-                    />
-                  </span>
-                  <span
-                    className={`text-[10px] ${
-                      active ? 'text-ink font-semibold' : 'text-muted'
-                    }`}
-                  >
-                    {monthAbbr(t.key)}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
     </>
   )
 }

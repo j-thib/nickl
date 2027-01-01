@@ -42,14 +42,13 @@ export default function ExpenseRow({
           <span className="text-[11px] text-muted/85 truncate">{included}</span>
         )}
       </span>
-      <span className="shrink-0 font-mono tabular text-sm font-semibold text-ink">
+      <span className="shrink-0 font-mono tabular text-[14.5px] font-semibold text-ink">
         {formatUSD(Number(expense.amount))}
       </span>
     </>
   )
 
-  const base =
-    'w-full flex items-center gap-3 px-3 py-2.5 bg-card border border-black/[.045] rounded-2xl text-left'
+  const base = 'w-full flex items-center gap-3 px-3.5 py-3 text-left'
 
   if (!onOpen) {
     return <li className={base}>{body}</li>
@@ -60,11 +59,20 @@ export default function ExpenseRow({
       <button
         type="button"
         onClick={() => onOpen(expense)}
-        className={`${base} transition hover:border-black/[.13] focus:outline-none focus:ring-2 focus:ring-brand`}
+        className={`${base} transition-colors hover:bg-black/[.03] active:bg-black/[.05] -outline-offset-2`}
       >
         {body}
       </button>
     </li>
+  )
+}
+
+/** Wrapper for a run of `ExpenseRow`s: one card, hairlines between rows. */
+export function ExpenseList({ children }: { children: React.ReactNode }) {
+  return (
+    <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
+      {children}
+    </ul>
   )
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CloseIcon } from './Icon'
 import { NicklMark } from './Wordmark'
 
 const DISMISSED_KEY = 'nickl:install-banner-dismissed'
@@ -108,15 +109,15 @@ export default function InstallBanner() {
     : 'Add Nickl to your home screen'
 
   return (
-    <div className="fixed left-0 right-0 bottom-0 z-40 bg-card border-t border-line shadow-lg">
-      <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center gap-3">
+    <div className="fixed inset-x-0 bottom-0 z-40 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
+      <div className="pointer-events-auto max-w-[480px] mx-auto pl-4 pr-2 py-2.5 flex items-center gap-3 card rounded-2xl shadow-raised animate-pop-in">
         <NicklMark size={36} />
         <p className="flex-1 min-w-0 text-sm text-ink">{message}</p>
         {installEvent && (
           <button
             type="button"
             onClick={handleInstall}
-            className="px-4 py-2 bg-brand text-white text-sm font-medium rounded-lg hover:bg-brand-dark min-h-[44px]"
+            className="btn btn-primary !py-2 text-sm"
           >
             Install
           </button>
@@ -125,9 +126,9 @@ export default function InstallBanner() {
           type="button"
           onClick={handleDismiss}
           aria-label="Dismiss"
-          className="w-11 h-11 -mr-1 flex items-center justify-center text-muted hover:text-ink text-2xl leading-none"
+          className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-black/5 transition"
         >
-          ×
+          <CloseIcon size={18} />
         </button>
       </div>
     </div>

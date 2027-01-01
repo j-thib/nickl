@@ -1,44 +1,28 @@
-import {
-  CalendarIcon,
-  ChartIcon,
-  ReceiptIcon,
-  SwapIcon,
-} from './Icon'
-
-export type TabKey = 'expenses' | 'calendar' | 'categories' | 'settle'
-
-const TABS: {
-  key: TabKey
-  label: string
-  Icon: (p: { size?: number; strokeWidth?: number }) => React.JSX.Element
-}[] = [
-  { key: 'expenses', label: 'Expenses', Icon: ReceiptIcon },
-  { key: 'calendar', label: 'Calendar', Icon: CalendarIcon },
-  { key: 'categories', label: 'Categories', Icon: ChartIcon },
-  { key: 'settle', label: 'Settle', Icon: SwapIcon },
-]
+import { TABS } from './tabs'
+import type { TabKey } from './tabs'
 
 type Props = {
   tab: TabKey
   setTab: (tab: TabKey) => void
 }
 
+/** Phone + tablet navigation. From `lg` up the sidebar takes over. */
 export default function BottomNav({ tab, setTab }: Props) {
   const activeIndex = TABS.findIndex((t) => t.key === tab)
 
   return (
     <nav
       aria-label="Main"
-      className="fixed bottom-0 inset-x-0 z-20 border-t border-gray-100 bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-20 border-t border-line bg-card/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="relative max-w-[480px] mx-auto grid grid-cols-4">
+      <div className="relative max-w-[480px] sm:max-w-[640px] mx-auto grid grid-cols-4">
         {/* Sliding indicator above the active item. */}
         <span
           aria-hidden="true"
           className="absolute top-0 left-0 w-1/4 flex justify-center transition-transform duration-300 ease-out pointer-events-none"
           style={{ transform: `translateX(${activeIndex * 100}%)` }}
         >
-          <span className="w-7 h-[3px] rounded-b bg-brand" />
+          <span className="w-8 h-[3px] rounded-b-full bg-brand" />
         </span>
 
         {TABS.map(({ key, label, Icon }) => {
@@ -49,8 +33,10 @@ export default function BottomNav({ tab, setTab }: Props) {
               type="button"
               onClick={() => setTab(key)}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-1 pt-3 pb-2 min-h-[56px] text-[11px] font-medium transition ${
-                active ? 'text-brand' : 'text-muted hover:text-ink'
+              className={`flex flex-col items-center gap-1 pt-3 pb-2 min-h-[58px] text-[11px] transition-colors -outline-offset-2 ${
+                active
+                  ? 'text-brand font-semibold'
+                  : 'text-muted font-medium hover:text-ink'
               }`}
             >
               <Icon size={23} strokeWidth={active ? 2 : 1.7} />

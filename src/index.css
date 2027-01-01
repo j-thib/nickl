@@ -13,18 +13,215 @@
   --color-ink: #1C1917;          /* Primary text */
   --color-muted: #8A8780;        /* Secondary text */
   --color-line: rgb(0 0 0 / 0.06); /* Hairlines */
+  --color-line-strong: rgb(0 0 0 / 0.14); /* Input + secondary-button borders */
+  --color-danger: #A8442F;       /* Errors, destructive actions */
 
   /* Type */
   --font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "DM Serif Display", "DM Sans", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Elevation — warm-tinted so shadows sit on the sand background */
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04);
+  --shadow-raised: 0 1px 2px rgb(28 25 23 / 0.05), 0 8px 24px -12px rgb(28 25 23 / 0.18);
+  --shadow-sheet: 0 -8px 40px -8px rgb(28 25 23 / 0.25), 0 24px 60px -20px rgb(28 25 23 / 0.35);
+
+  /* Motion */
+  --animate-sheet-in: sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pop-in: pop-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-rise-in: rise-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
 }
 
-html, body {
-  font-family: var(--font-sans);
-  background-color: var(--color-app);
-  color: var(--color-ink);
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-gutter: stable;
+  }
+
+  html, body {
+    font-family: var(--font-sans);
+    background-color: var(--color-app);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: rgb(47 93 80 / 0.18);
+  }
+
+  /* Tailwind v4 resets buttons to the default cursor; on desktop that makes
+     every control feel inert. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  /* One keyboard-focus treatment everywhere; mouse and touch never see it. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  input[type="date"] {
+    min-height: 3rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 /* Tabular numerals everywhere — money should never wiggle */
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* --- Shared building blocks ------------------------------------------------ */
+
+/* Small all-caps label above a section or figure. */
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* Standard surface: list rows, stat panels, form groups. */
+@utility card {
+  background-color: var(--color-card);
+  border: 1px solid rgb(0 0 0 / 0.055);
+  box-shadow: var(--shadow-card);
+}
+
+/* Text inputs, selects, date pickers. 16px so iOS doesn't zoom on focus. */
+@utility field {
+  width: 100%;
+  padding: 0.75rem 0.875rem;
+  font-size: 1rem;
+  color: var(--color-ink);
+  background-color: #fff;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.75rem;
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  &::placeholder {
+    color: rgb(138 135 128 / 0.75);
+  }
+  &:hover {
+    border-color: rgb(0 0 0 / 0.24);
+  }
+  &:focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px rgb(47 93 80 / 0.16);
+  }
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+@utility field-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgb(28 25 23 / 0.8);
+}
+
+@utility alert-error {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-danger);
+  background-color: rgb(168 68 47 / 0.07);
+  border: 1px solid rgb(168 68 47 / 0.22);
+  border-radius: 0.75rem;
+}
+
+@utility alert-success {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-brand-dark);
+  background-color: rgb(47 93 80 / 0.08);
+  border: 1px solid rgb(47 93 80 / 0.22);
+  border-radius: 0.75rem;
+}
+
+/* Buttons. `btn` is the shared skeleton; pair it with one variant. */
+@utility btn {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.625rem 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s, box-shadow 0.15s;
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-primary {
+  color: #fff;
+  background-color: var(--color-brand);
+  box-shadow: 0 1px 2px rgb(35 74 64 / 0.3);
+
+  &:hover:not(:disabled) {
+    background-color: var(--color-brand-dark);
+  }
+}
+
+@utility btn-secondary {
+  color: var(--color-ink);
+  background-color: var(--color-card);
+  border-color: var(--color-line-strong);
+
+  &:hover:not(:disabled) {
+    background-color: #fff;
+    border-color: rgb(0 0 0 / 0.24);
+  }
+}
+
+/* Hide a horizontal scroller's scrollbar without losing the scroll. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

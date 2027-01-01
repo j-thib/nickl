@@ -29,8 +29,10 @@ Backed by [Supabase](https://supabase.com) (Postgres + Auth) on the free tier; h
 
 ```
 src/
-  components/    Spinner, Sheet (bottom-sheet modal), BottomNav, MonthBar,
-                 Icon set, CategoryDot, SplitSlider, EmptyState
+  components/    Spinner, Sheet (bottom sheet / desktop dialog), BottomNav +
+                 Sidebar (phone and desktop navigation), MonthBar, Icon set,
+                 CategoryDot, Avatar, SplitSlider, SectionHead, EmptyState,
+                 AuthShell
   contexts/      AuthContext, ToastContext
   lib/           supabase client, generated types, settlement algorithm,
                  split/date/money helpers, category palette + defaults

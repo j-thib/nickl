@@ -5,6 +5,8 @@ import { useToast } from '../contexts/ToastContext'
 import { supabase } from '../lib/supabase'
 import { CenteredSpinner } from '../components/Spinner'
 import SplitSlider from '../components/SplitSlider'
+import Avatar from '../components/Avatar'
+import { ArrowLeftIcon } from '../components/Icon'
 import type { Group, GroupMember } from '../lib/database.types'
 
 type Props = {
@@ -300,40 +302,32 @@ export default function GroupSettingsPage({
   }
 
   return (
-    <main className="min-h-screen bg-app pb-12">
-      <header className="bg-card border-b border-gray-100 sticky top-0 z-10">
-        <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center gap-3">
+    <main className="min-h-screen bg-app pb-16">
+      <header className="sticky top-0 z-10 bg-app/85 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+        <div className="max-w-[480px] sm:max-w-[640px] mx-auto px-2 sm:px-4 py-1.5 flex items-center gap-1.5">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back"
-            className="w-11 h-11 -ml-2 flex items-center justify-center text-gray-700 hover:text-ink"
+            className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-ink/75 hover:bg-black/5 hover:text-ink transition"
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M19 12H5" />
-              <path d="M12 19l-7-7 7-7" />
-            </svg>
+            <ArrowLeftIcon size={20} />
           </button>
-          <h1 className="flex-1 text-lg font-semibold text-ink truncate">
-            Group settings
-          </h1>
+          <div className="flex-1 min-w-0 text-center">
+            <h1 className="text-[17px] font-semibold tracking-[-0.01em] text-ink truncate">
+              Group settings
+            </h1>
+          </div>
+          {/* Balances the back button so the title stays centred. */}
+          <span className="w-11 shrink-0" aria-hidden="true" />
         </div>
       </header>
 
-      <div className="max-w-[480px] mx-auto px-4 pt-4 space-y-6">
+      <div className="max-w-[480px] sm:max-w-[640px] mx-auto px-4 sm:px-6 pt-3 sm:pt-6 space-y-7">
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -353,7 +347,7 @@ export default function GroupSettingsPage({
                     onChange={(e) => setGroupNameDraft(e.target.value)}
                     autoFocus
                     maxLength={80}
-                    className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+                    className="field"
                   />
                   <div className="flex gap-2">
                     <button
@@ -362,27 +356,27 @@ export default function GroupSettingsPage({
                         setEditingGroupName(false)
                         setGroupNameDraft(group.name)
                       }}
-                      className="flex-1 py-3 bg-card border border-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-50"
+                      className="btn btn-secondary flex-1"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={savingGroupName}
-                      className="flex-1 py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60"
+                      className="btn btn-primary flex-1"
                     >
                       {savingGroupName ? 'Saving…' : 'Save'}
                     </button>
                   </div>
                 </form>
               ) : (
-                <div className="flex items-center justify-between gap-3 bg-card rounded-xl border border-gray-100 px-4 py-3 min-h-[56px]">
+                <div className="flex items-center justify-between gap-3 card rounded-2xl px-4 py-3 min-h-[56px]">
                   <span className="text-ink truncate">{group.name}</span>
                   {isCreator && (
                     <button
                       type="button"
                       onClick={() => setEditingGroupName(true)}
-                      className="text-sm text-brand font-medium hover:text-brand-dark px-2"
+                      className="shrink-0 -mr-2 px-3 min-h-[40px] rounded-full text-sm font-semibold text-brand hover:bg-brand/10 transition"
                     >
                       Edit
                     </button>
@@ -393,7 +387,7 @@ export default function GroupSettingsPage({
 
             {/* Invite code */}
             <Section title="Invite code" hint="Share this code so others can join.">
-              <div className="flex items-center justify-between gap-3 bg-card rounded-xl border border-gray-100 px-4 py-3 min-h-[56px]">
+              <div className="flex items-center justify-between gap-3 card rounded-2xl px-4 py-3 min-h-[56px]">
                 <span className="font-mono tabular tracking-widest text-lg text-ink">
                   {group.invite_code}
                 </span>
@@ -401,7 +395,7 @@ export default function GroupSettingsPage({
                   type="button"
                   onClick={handleCopyInvite}
                   aria-label="Copy invite code"
-                  className="flex items-center gap-1 text-sm text-brand font-medium hover:text-brand-dark px-2 py-1 min-h-[44px]"
+                  className="shrink-0 -mr-2 flex items-center gap-1.5 px-3 min-h-[40px] rounded-full text-sm font-semibold text-brand hover:bg-brand/10 transition"
                 >
                   <svg
                     width="16"
@@ -432,7 +426,7 @@ export default function GroupSettingsPage({
                       onChange={(e) => setDisplayNameDraft(e.target.value)}
                       autoFocus
                       maxLength={60}
-                      className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+                      className="field"
                     />
                     <div className="flex gap-2">
                       <button
@@ -441,28 +435,28 @@ export default function GroupSettingsPage({
                           setEditingDisplayName(false)
                           setDisplayNameDraft(me.display_name)
                         }}
-                        className="flex-1 py-3 bg-card border border-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-50"
+                        className="btn btn-secondary flex-1"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={savingDisplayName}
-                        className="flex-1 py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60"
+                        className="btn btn-primary flex-1"
                       >
                         {savingDisplayName ? 'Saving…' : 'Save'}
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 bg-card rounded-xl border border-gray-100 px-4 py-3 min-h-[56px]">
+                  <div className="flex items-center justify-between gap-3 card rounded-2xl px-4 py-3 min-h-[56px]">
                     <span className="text-ink truncate">
                       {me.display_name}
                     </span>
                     <button
                       type="button"
                       onClick={() => setEditingDisplayName(true)}
-                      className="text-sm text-brand font-medium hover:text-brand-dark px-2"
+                      className="shrink-0 -mr-2 px-3 min-h-[40px] rounded-full text-sm font-semibold text-brand hover:bg-brand/10 transition"
                     >
                       Edit
                     </button>
@@ -489,7 +483,7 @@ export default function GroupSettingsPage({
                     <div>
                       <label
                         htmlFor="current-password"
-                        className="block text-sm font-medium text-gray-700 mb-1"
+                        className="field-label"
                       >
                         Current password
                       </label>
@@ -503,13 +497,13 @@ export default function GroupSettingsPage({
                         onChange={(e) =>
                           setCurrentPasswordDraft(e.target.value)
                         }
-                        className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+                        className="field"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="new-password"
-                        className="block text-sm font-medium text-gray-700 mb-1"
+                        className="field-label"
                       >
                         New password
                       </label>
@@ -521,7 +515,7 @@ export default function GroupSettingsPage({
                         minLength={6}
                         value={newPasswordDraft}
                         onChange={(e) => setNewPasswordDraft(e.target.value)}
-                        className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+                        className="field"
                       />
                       <p className="mt-1 text-xs text-muted">
                         At least 6 characters.
@@ -530,7 +524,7 @@ export default function GroupSettingsPage({
                     <div>
                       <label
                         htmlFor="confirm-password"
-                        className="block text-sm font-medium text-gray-700 mb-1"
+                        className="field-label"
                       >
                         Confirm new password
                       </label>
@@ -544,14 +538,14 @@ export default function GroupSettingsPage({
                         onChange={(e) =>
                           setConfirmPasswordDraft(e.target.value)
                         }
-                        className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+                        className="field"
                       />
                     </div>
 
                     {passwordError && (
                       <div
                         role="alert"
-                        className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+                        className="alert-error"
                       >
                         {passwordError}
                       </div>
@@ -561,28 +555,28 @@ export default function GroupSettingsPage({
                       <button
                         type="button"
                         onClick={cancelEditPassword}
-                        className="flex-1 py-3 bg-card border border-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-50"
+                        className="btn btn-secondary flex-1"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={savingPassword}
-                        className="flex-1 py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60"
+                        className="btn btn-primary flex-1"
                       >
                         {savingPassword ? 'Saving…' : 'Update password'}
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 bg-card rounded-xl border border-gray-100 px-4 py-3 min-h-[56px]">
+                  <div className="flex items-center justify-between gap-3 card rounded-2xl px-4 py-3 min-h-[56px]">
                     <span className="text-muted truncate">
                       {user.email}
                     </span>
                     <button
                       type="button"
                       onClick={() => setEditingPassword(true)}
-                      className="text-sm text-brand font-medium hover:text-brand-dark px-2 shrink-0"
+                      className="shrink-0 -mr-2 px-3 min-h-[40px] rounded-full text-sm font-semibold text-brand hover:bg-brand/10 transition"
                     >
                       Change
                     </button>
@@ -599,14 +593,14 @@ export default function GroupSettingsPage({
                     onSubmit={handleSaveSplitMode}
                     className="space-y-3"
                   >
-                    <div className="flex bg-gray-100 rounded-lg p-1">
+                    <div className="flex bg-black/[.05] rounded-full p-1">
                       <button
                         type="button"
                         onClick={() => setSplitModeDraft('equal')}
-                        className={`flex-1 py-2.5 text-sm font-medium rounded-md transition min-h-[44px] ${
+                        className={`flex-1 py-2 text-sm font-semibold rounded-full transition min-h-[40px] ${
                           splitModeDraft === 'equal'
-                            ? 'bg-card text-brand shadow-sm'
-                            : 'text-muted'
+                            ? 'bg-white text-ink shadow-sm'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         Equal
@@ -614,10 +608,10 @@ export default function GroupSettingsPage({
                       <button
                         type="button"
                         onClick={() => setSplitModeDraft('percentage')}
-                        className={`flex-1 py-2.5 text-sm font-medium rounded-md transition min-h-[44px] ${
+                        className={`flex-1 py-2 text-sm font-semibold rounded-full transition min-h-[40px] ${
                           splitModeDraft === 'percentage'
-                            ? 'bg-card text-brand shadow-sm'
-                            : 'text-muted'
+                            ? 'bg-white text-ink shadow-sm'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         Custom %
@@ -625,7 +619,7 @@ export default function GroupSettingsPage({
                     </div>
 
                     {splitModeDraft === 'percentage' && members.length === 2 && (
-                      <div className="bg-card rounded-xl border border-gray-100 px-4 py-5">
+                      <div className="card rounded-2xl px-4 py-5">
                         <SplitSlider
                           leftName={members[0].display_name}
                           rightName={members[1].display_name}
@@ -643,21 +637,21 @@ export default function GroupSettingsPage({
                       <button
                         type="button"
                         onClick={() => setEditingSplitMode(false)}
-                        className="flex-1 py-3 bg-card border border-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-50"
+                        className="btn btn-secondary flex-1"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={savingSplitMode}
-                        className="flex-1 py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60"
+                        className="btn btn-primary flex-1"
                       >
                         {savingSplitMode ? 'Saving…' : 'Save'}
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 bg-card rounded-xl border border-gray-100 px-4 py-3 min-h-[56px]">
+                  <div className="flex items-center justify-between gap-3 card rounded-2xl px-4 py-3 min-h-[56px]">
                     <span className="text-ink truncate">
                       {group.split_mode === 'percentage'
                         ? members
@@ -672,7 +666,7 @@ export default function GroupSettingsPage({
                       <button
                         type="button"
                         onClick={startEditSplitMode}
-                        className="text-sm text-brand font-medium hover:text-brand-dark px-2"
+                        className="shrink-0 -mr-2 px-3 min-h-[40px] rounded-full text-sm font-semibold text-brand hover:bg-brand/10 transition"
                       >
                         Edit
                       </button>
@@ -688,13 +682,14 @@ export default function GroupSettingsPage({
 
             {/* Members */}
             <Section title={`Members (${members.length})`}>
-              <ul className="bg-card rounded-xl border border-gray-100 divide-y divide-gray-100">
+              <ul className="card rounded-2xl divide-y divide-line">
                 {members.map((m) => (
                   <li
                     key={m.id}
-                    className="px-4 py-3 flex items-center justify-between min-h-[56px]"
+                    className="px-4 py-3 flex items-center gap-3 min-h-[56px]"
                   >
-                    <span className="text-ink truncate">
+                    <Avatar name={m.display_name} size={32} />
+                    <span className="flex-1 min-w-0 font-medium text-ink truncate">
                       {m.display_name}
                     </span>
                     {m.user_id === user?.id && (
@@ -711,9 +706,9 @@ export default function GroupSettingsPage({
                 type="button"
                 onClick={handleLeave}
                 disabled={leaving}
-                className="w-full py-3 bg-card border border-red-200 text-red-700 font-medium rounded-lg hover:bg-red-50 disabled:opacity-60 min-h-[44px]"
+                className="btn w-full border-danger/30 text-danger hover:bg-danger/5"
               >
-                {leaving ? 'Leaving…' : 'Leave Group'}
+                {leaving ? 'Leaving…' : 'Leave group'}
               </button>
             </div>
           </>
@@ -739,7 +734,7 @@ function Section({
 }) {
   return (
     <section>
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2 px-1">
+      <h2 className="eyebrow mb-2 px-1">
         {title}
       </h2>
       {children}

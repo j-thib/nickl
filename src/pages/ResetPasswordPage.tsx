@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { NicklWordmark } from '../components/Wordmark'
+import AuthShell from '../components/AuthShell'
 import { CenteredSpinner } from '../components/Spinner'
 
 /**
@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
   if (!user) {
     return (
       <Shell>
-        <p className="text-sm text-ink mb-1 font-semibold">
+        <p className="text-[17px] text-ink mb-1 font-semibold">
           That link didn't work
         </p>
         <p className="text-sm text-muted mb-5">
@@ -66,7 +66,7 @@ export default function ResetPasswordPage() {
         <button
           type="button"
           onClick={() => void cancelRecovery()}
-          className="w-full py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
           Back to sign in
         </button>
@@ -77,14 +77,14 @@ export default function ResetPasswordPage() {
   if (done) {
     return (
       <Shell>
-        <p className="text-sm text-ink mb-1 font-semibold">Password updated</p>
+        <p className="text-[17px] text-ink mb-1 font-semibold">Password updated</p>
         <p className="text-sm text-muted mb-5">
           You're signed in as {user.email}. Use the new password next time.
         </p>
         <button
           type="button"
           onClick={finishRecovery}
-          className="w-full py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
           Continue to Nickl
         </button>
@@ -94,7 +94,7 @@ export default function ResetPasswordPage() {
 
   return (
     <Shell>
-      <p className="text-sm text-ink mb-1 font-semibold">Choose a password</p>
+      <p className="text-[17px] text-ink mb-1 font-semibold">Choose a password</p>
       <p className="text-sm text-muted mb-5">
         Setting a new password for {user.email}.
       </p>
@@ -103,7 +103,7 @@ export default function ResetPasswordPage() {
         <div>
           <label
             htmlFor="new-password"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             New password
           </label>
@@ -116,14 +116,14 @@ export default function ResetPasswordPage() {
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
         <div>
           <label
             htmlFor="confirm-password"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Confirm new password
           </label>
@@ -135,14 +135,14 @@ export default function ResetPasswordPage() {
             minLength={6}
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -151,7 +151,7 @@ export default function ResetPasswordPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
           {submitting ? 'Saving…' : 'Set new password'}
         </button>
@@ -169,18 +169,5 @@ export default function ResetPasswordPage() {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="min-h-screen flex items-center justify-center bg-app px-4 py-8">
-      <div className="w-full max-w-[400px]">
-        <div className="text-center mb-8">
-          <div className="inline-flex">
-            <NicklWordmark size={56} />
-          </div>
-        </div>
-        <div className="bg-card rounded-2xl shadow-sm border border-gray-100 p-6">
-          {children}
-        </div>
-      </div>
-    </main>
-  )
+  return <AuthShell>{children}</AuthShell>
 }

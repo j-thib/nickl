@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import MonthBar from '../../components/MonthBar'
 import EmptyState from '../../components/EmptyState'
+import SectionHead from '../../components/SectionHead'
 import CategoryDot from '../../components/CategoryDot'
 import { ChartIcon, ChevronRightIcon, PlusIcon } from '../../components/Icon'
 import { UNCATEGORIZED_COLOR } from '../../lib/categories'
@@ -128,186 +129,190 @@ export default function CategoriesTab({
     <>
       <MonthBar month={month} setMonth={setMonth} months={months} />
 
-      <div className="mt-3 flex items-center gap-4 bg-card border border-black/[.045] rounded-[18px] p-4">
-        <div className="relative shrink-0 w-[132px] h-[132px]">
-          <svg width="132" height="132" viewBox="0 0 132 132">
-            <circle
-              cx="66"
-              cy="66"
-              r={DONUT_RADIUS}
-              fill="none"
-              stroke="#EFEBE2"
-              strokeWidth="17"
-            />
-            {arcs.map((arc) => (
-              <circle
-                key={arc.id}
-                cx="66"
-                cy="66"
-                r={DONUT_RADIUS}
-                fill="none"
-                stroke={arc.color}
-                strokeWidth="17"
-                strokeDasharray={arc.dash}
-                strokeDashoffset={arc.offset}
-                transform="rotate(-90 66 66)"
-              />
-            ))}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-mono tabular text-[22px] font-semibold tracking-tight text-ink">
-              {formatUSDShort(total)}
-            </span>
-            <span className="text-[10px] text-muted">
-              {count} expense{count === 1 ? '' : 's'}
-            </span>
+      <div className="lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
+        <div className="min-w-0">
+          <div className="mt-4 lg:mt-0 card rounded-3xl flex items-center gap-4 sm:gap-7 p-4 sm:p-6">
+            <div className="relative shrink-0 w-[132px] h-[132px] sm:w-[164px] sm:h-[164px]">
+              <svg
+                viewBox="0 0 132 132"
+                className="w-full h-full"
+                role="img"
+                aria-label={`${formatUSD(total)} across ${slices.length} categor${slices.length === 1 ? 'y' : 'ies'}`}
+              >
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={DONUT_RADIUS}
+                  fill="none"
+                  stroke="#EFEBE2"
+                  strokeWidth="17"
+                />
+                {arcs.map((arc) => (
+                  <circle
+                    key={arc.id}
+                    cx="66"
+                    cy="66"
+                    r={DONUT_RADIUS}
+                    fill="none"
+                    stroke={arc.color}
+                    strokeWidth="17"
+                    strokeDasharray={arc.dash}
+                    strokeDashoffset={arc.offset}
+                    transform="rotate(-90 66 66)"
+                  />
+                ))}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-mono tabular text-[22px] sm:text-[26px] font-semibold tracking-tight text-ink">
+                  {formatUSDShort(total)}
+                </span>
+                <span className="text-[10px] sm:text-[11px] text-muted">
+                  {count} expense{count === 1 ? '' : 's'}
+                </span>
+              </div>
+            </div>
+
+            <ul className="flex-1 min-w-0 flex flex-col gap-1.5 sm:gap-2">
+              {slices.slice(0, 5).map((s) => (
+                <li
+                  key={s.id}
+                  className="flex items-center gap-2 text-xs sm:text-[13.5px]"
+                >
+                  <span
+                    className="w-2 h-2 sm:w-2.5 sm:h-2.5 shrink-0 rounded-full"
+                    style={{ background: s.color }}
+                  />
+                  <span className="flex-1 min-w-0 truncate text-ink/80">
+                    {s.name}
+                  </span>
+                  <span className="font-mono tabular text-[11px] sm:text-xs font-semibold text-muted">
+                    {total > 0 ? Math.round((s.total / total) * 100) : 0}%
+                  </span>
+                </li>
+              ))}
+              {slices.length > 5 && (
+                <li className="flex items-center gap-2 text-xs sm:text-[13.5px]">
+                  <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 shrink-0 rounded-full bg-[#C9C5BC]" />
+                  <span className="flex-1 min-w-0 truncate text-ink/80">
+                    Others
+                  </span>
+                  <span className="font-mono tabular text-[11px] sm:text-xs font-semibold text-muted">
+                    {Math.round(
+                      (slices.slice(5).reduce((s, r) => s + r.total, 0) /
+                        total) *
+                        100,
+                    )}
+                    %
+                  </span>
+                </li>
+              )}
+              {slices.length === 0 && (
+                <li className="text-xs sm:text-sm text-muted">
+                  No spending yet
+                </li>
+              )}
+            </ul>
           </div>
+
+          <SectionHead label="Breakdown" trailing={monthLabel(month)} />
+          {slices.length === 0 ? (
+            <EmptyState
+              icon={ChartIcon}
+              title="No spending this month"
+              body="Category totals will appear here."
+            />
+          ) : (
+            <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
+              {slices.map((s) => {
+                const share = total > 0 ? (s.total / total) * 100 : 0
+                const change =
+                  s.previous > 0
+                    ? ((s.total - s.previous) / s.previous) * 100
+                    : null
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => onDrillDown(s.id)}
+                      className="w-full flex gap-3 px-3.5 py-3.5 text-left transition-colors hover:bg-black/[.03] active:bg-black/[.05] -outline-offset-2"
+                    >
+                      <CategoryDot color={s.color} icon={s.icon} size={38} />
+                      <span className="flex-1 min-w-0 flex flex-col gap-1.5">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="text-[14.5px] font-semibold text-ink truncate">
+                            {s.name}
+                          </span>
+                          <span className="font-mono tabular text-[14px] font-semibold text-ink">
+                            {formatUSD(s.total)}
+                          </span>
+                        </span>
+                        <span className="block h-[5px] rounded-full bg-black/[.055] overflow-hidden">
+                          <span
+                            className="block h-full rounded-full"
+                            style={{ width: `${share}%`, background: s.color }}
+                          />
+                        </span>
+                        <span className="flex justify-between gap-2 text-[11.5px] text-muted">
+                          <span className="truncate">
+                            {s.count} expense{s.count === 1 ? '' : 's'}
+                            {s.category
+                              ? ` · ${describeSplit(s.category, group, members)}`
+                              : ''}
+                          </span>
+                          {change !== null && (
+                            <span
+                              className={`shrink-0 font-semibold ${
+                                change > 0 ? 'text-accent-dark' : 'text-brand'
+                              }`}
+                            >
+                              {change > 0 ? '+' : ''}
+                              {change.toFixed(0)}%
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
 
-        <ul className="flex-1 min-w-0 flex flex-col gap-1.5">
-          {slices.slice(0, 5).map((s) => (
-            <li key={s.id} className="flex items-center gap-2 text-xs">
-              <span
-                className="w-2 h-2 shrink-0 rounded-full"
-                style={{ background: s.color }}
-              />
-              <span className="flex-1 min-w-0 truncate text-gray-700">
-                {s.name}
-              </span>
-              <span className="font-mono text-[11px] font-semibold text-muted">
-                {total > 0 ? Math.round((s.total / total) * 100) : 0}%
-              </span>
-            </li>
-          ))}
-          {slices.length > 5 && (
-            <li className="flex items-center gap-2 text-xs">
-              <span className="w-2 h-2 shrink-0 rounded-full bg-[#C9C5BC]" />
-              <span className="flex-1 min-w-0 truncate text-gray-700">
-                Others
-              </span>
-              <span className="font-mono text-[11px] font-semibold text-muted">
-                {Math.round(
-                  (slices.slice(5).reduce((s, r) => s + r.total, 0) / total) *
-                    100,
-                )}
-                %
-              </span>
-            </li>
-          )}
-          {slices.length === 0 && (
-            <li className="text-xs text-muted">No spending yet</li>
-          )}
-        </ul>
-      </div>
-
-      <SectionHead label="Breakdown" trailing={monthLabel(month)} />
-      {slices.length === 0 ? (
-        <EmptyState
-          icon={ChartIcon}
-          title="No spending this month"
-          body="Category totals will appear here."
-        />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {slices.map((s) => {
-            const share = total > 0 ? (s.total / total) * 100 : 0
-            const change =
-              s.previous > 0 ? ((s.total - s.previous) / s.previous) * 100 : null
-            return (
-              <li key={s.id}>
+        <div className="min-w-0">
+          <SectionHead label="Manage categories" className="pt-6 lg:pt-1" />
+          <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
+            {categories.map((c) => (
+              <li key={c.id}>
                 <button
                   type="button"
-                  onClick={() => onDrillDown(s.id === UNCATEGORIZED ? UNCATEGORIZED : s.id)}
-                  className="w-full flex gap-3 px-3 py-3 bg-card border border-black/[.045] rounded-2xl text-left transition hover:border-black/[.13] focus:outline-none focus:ring-2 focus:ring-brand"
+                  onClick={() => onEditCategory(c)}
+                  className="w-full flex items-center gap-3 px-3.5 py-3 text-left text-muted transition-colors hover:bg-black/[.03] active:bg-black/[.05] -outline-offset-2"
                 >
-                  <CategoryDot color={s.color} icon={s.icon} size={38} />
-                  <span className="flex-1 min-w-0 flex flex-col gap-1.5">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="text-[14.5px] font-semibold text-ink truncate">
-                        {s.name}
-                      </span>
-                      <span className="font-mono tabular text-[13.5px] font-semibold text-ink">
-                        {formatUSD(s.total)}
-                      </span>
+                  <CategoryDot color={c.color} icon={c.icon} size={34} />
+                  <span className="flex-1 min-w-0 flex flex-col">
+                    <span className="text-sm font-semibold text-ink truncate">
+                      {c.name}
                     </span>
-                    <span className="block h-[5px] rounded-full bg-black/[.055] overflow-hidden">
-                      <span
-                        className="block h-full rounded-full"
-                        style={{ width: `${share}%`, background: s.color }}
-                      />
-                    </span>
-                    <span className="flex justify-between gap-2 text-[11px] text-muted">
-                      <span className="truncate">
-                        {s.count} expense{s.count === 1 ? '' : 's'}
-                        {s.category
-                          ? ` · ${describeSplit(s.category, group, members)}`
-                          : ''}
-                      </span>
-                      {change !== null && (
-                        <span
-                          className={`shrink-0 font-semibold ${
-                            change > 0 ? 'text-accent' : 'text-brand'
-                          }`}
-                        >
-                          {change > 0 ? '+' : ''}
-                          {change.toFixed(0)}%
-                        </span>
-                      )}
+                    <span className="text-[11.5px] truncate">
+                      {describeSplit(c, group, members)}
                     </span>
                   </span>
+                  <ChevronRightIcon size={17} />
                 </button>
               </li>
-            )
-          })}
-        </ul>
-      )}
+            ))}
+          </ul>
 
-      <SectionHead label="Manage categories" />
-      <ul className="flex flex-col gap-2">
-        {categories.map((c) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              onClick={() => onEditCategory(c)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 bg-card border border-black/[.045] rounded-[14px] text-left text-muted transition hover:border-black/[.13] focus:outline-none focus:ring-2 focus:ring-brand"
-            >
-              <CategoryDot color={c.color} icon={c.icon} size={34} />
-              <span className="flex-1 min-w-0 flex flex-col">
-                <span className="text-sm font-semibold text-ink truncate">
-                  {c.name}
-                </span>
-                <span className="text-[11px] truncate">
-                  {describeSplit(c, group, members)}
-                </span>
-              </span>
-              <ChevronRightIcon size={17} />
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <button
-        type="button"
-        onClick={onNewCategory}
-        className="w-full mt-2.5 flex items-center justify-center gap-2 py-3 rounded-[15px] border-[1.4px] border-dashed border-black/[.16] text-[13.5px] font-semibold text-muted transition hover:border-brand hover:text-brand hover:bg-brand/[.04] min-h-[44px]"
-      >
-        <PlusIcon size={17} /> New category
-      </button>
+          <button
+            type="button"
+            onClick={onNewCategory}
+            className="w-full mt-2.5 flex items-center justify-center gap-2 py-3 rounded-2xl border-[1.4px] border-dashed border-black/[.16] text-[13.5px] font-semibold text-muted transition hover:border-brand hover:text-brand hover:bg-brand/[.04] min-h-[48px]"
+          >
+            <PlusIcon size={17} /> New category
+          </button>
+        </div>
+      </div>
     </>
-  )
-}
-
-function SectionHead({
-  label,
-  trailing,
-}: {
-  label: string
-  trailing?: string
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 px-1 pt-6 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-      <span>{label}</span>
-      {trailing && <span>{trailing}</span>}
-    </div>
   )
 }

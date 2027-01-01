@@ -68,7 +68,7 @@ export default function SplitSlider({
 
         {/* Visible thumb */}
         <div
-          className="absolute top-1/2 w-5 h-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-gray-300 shadow-sm pointer-events-none peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-1 transition-shadow"
+          className="absolute top-1/2 w-5 h-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-line-strong shadow-sm pointer-events-none peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-1 transition-shadow"
           style={{ left: `${v}%` }}
         />
       </div>

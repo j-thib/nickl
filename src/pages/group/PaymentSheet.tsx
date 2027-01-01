@@ -78,12 +78,12 @@ export default function PaymentSheet({
   }
 
   return (
-    <Sheet title="Record Payment" onClose={onClose}>
+    <Sheet title="Record payment" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
             htmlFor="pay-from"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             From
           </label>
@@ -91,7 +91,7 @@ export default function PaymentSheet({
             id="pay-from"
             value={paidBy}
             onChange={(e) => setPaidBy(e.target.value)}
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent bg-card"
+            className="field bg-card"
           >
             {members.map((m) => (
               <option key={m.user_id} value={m.user_id}>
@@ -104,7 +104,7 @@ export default function PaymentSheet({
         <div>
           <label
             htmlFor="pay-to"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             To
           </label>
@@ -112,7 +112,7 @@ export default function PaymentSheet({
             id="pay-to"
             value={paidTo}
             onChange={(e) => setPaidTo(e.target.value)}
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent bg-card"
+            className="field bg-card"
           >
             {members.map((m) => (
               <option key={m.user_id} value={m.user_id}>
@@ -125,7 +125,7 @@ export default function PaymentSheet({
         <div>
           <label
             htmlFor="pay-amount"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Amount
           </label>
@@ -139,14 +139,14 @@ export default function PaymentSheet({
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.00"
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg font-mono tabular focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field font-mono tabular"
           />
         </div>
 
         <div>
           <label
             htmlFor="pay-note"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Note <span className="text-muted font-normal">(optional)</span>
           </label>
@@ -157,14 +157,14 @@ export default function PaymentSheet({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Venmo, cash, …"
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -173,9 +173,9 @@ export default function PaymentSheet({
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-3 bg-brand text-white font-medium rounded-full hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
-          {submitting ? 'Saving…' : 'Record Payment'}
+          {submitting ? 'Saving…' : 'Record payment'}
         </button>
       </form>
     </Sheet>
