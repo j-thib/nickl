@@ -4,7 +4,7 @@
 
 A free, installable Splitwise alternative built as a Progressive Web App. Create a group, share an invite code, log who paid for what, and let the greedy-pairing algorithm settle everyone up in at most `k-1` transfers for `k` people.
 
-- 💸 Expense logging with custom splits
+- 💸 Expense logging with splits by percentage, exact amount or shares
 - 🗓️ Month-by-month calendar view of everything the group has spent
 - 🔎 Date-range filtering — this month, last 30 days, year to date, custom…
 - 🏷️ Categories with per-category default splits and monthly breakdowns
@@ -71,6 +71,19 @@ Expenses carry a `spent_at` date (not just `created_at`), which is what the
 drill-down, and a 6-month trend. Existing expenses are backfilled from
 `created_at` when the schema migration runs. Deleting a category leaves its
 expenses in place — they show up as uncategorized.
+
+### Splitting one expense differently
+
+The expense sheet offers four ways to divide an expense: **Equally** (or
+**Default**, when the category or group has its own default split),
+**Percent**, **Amounts** (type each person's dollar figure; they must add up to
+the total) and **Shares** (relative parts such as 2 : 1 : 1). Switching method
+carries the current result over as the starting point.
+
+Only the resulting amounts are stored, not the method. When an expense is
+reopened, `inferSplit` in [`src/lib/split.ts`](./src/lib/split.ts) picks the
+simplest form that reproduces those amounts to the cent — tidy percentages,
+then a small whole-number ratio, then the literal amounts.
 
 ## Date ranges
 

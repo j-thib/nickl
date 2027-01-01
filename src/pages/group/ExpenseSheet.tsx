@@ -8,11 +8,14 @@ import { supabase } from '../../lib/supabase'
 import { todayISO } from '../../lib/dates'
 import { formatPercent, formatUSD } from '../../lib/money'
 import {
+  describeSplit,
+  distributeByShares,
   distributeCents,
   evenWeight,
+  inferSplit,
   resolveDefaultWeights,
-  describeSplit,
 } from '../../lib/split'
+import type { SplitMethod } from '../../lib/split'
 import { withAlpha } from '../../lib/categories'
 import type {
   ExpenseCategory,
@@ -20,6 +23,12 @@ import type {
   GroupMember,
 } from '../../lib/database.types'
 import type { ExpenseWithSplits } from './types'
+
+/**
+ * A hand-entered split for this one expense: the method and each person's
+ * raw input for it (a percentage, a dollar amount, or a number of shares).
+ */
+type CustomSplit = { method: SplitMethod; inputs: Record<string, string> }
 
 type Props = {
   group: Group
@@ -98,72 +107,120 @@ export default function ExpenseSheet({
     [category, group, members, selectedIds],
   )
 
-  // Per-expense override of the category/group default, as raw input strings.
-  // Null means "follow the default".
-  const [override, setOverride] = useState<Record<string, string> | null>(() =>
-    existing ? deriveOverride(existing, group, members, categories) : null,
+  // Null means "follow the category / group default".
+  const [custom, setCustom] = useState<CustomSplit | null>(() =>
+    existing ? deriveCustom(existing, group, members, categories) : null,
   )
-
-  const overrideWeights = useMemo(() => {
-    if (!override) return undefined
-    const out: Record<string, number> = {}
-    for (const uid of selectedIds) {
-      const parsed = parseFloat(override[uid] ?? '')
-      out[uid] = Number.isFinite(parsed) ? parsed : 0
-    }
-    return out
-  }, [override, selectedIds])
-
-  const effectiveWeights = overrideWeights ?? defaultWeights
-  const weightSum = overrideWeights
-    ? selectedIds.reduce((s, uid) => s + (overrideWeights[uid] ?? 0), 0)
-    : 100
 
   const amountNumber = parseFloat(amount)
   const validAmount = Number.isFinite(amountNumber) && amountNumber > 0
-  const shares = distributeCents(
-    validAmount ? Math.round(amountNumber * 100) : 0,
-    selectedIds,
-    effectiveWeights,
-  )
+  const totalCents = validAmount ? Math.round(amountNumber * 100) : 0
+
+  // The inputs as numbers; anything blank or unparseable counts as zero.
+  const entered = useMemo(() => {
+    if (!custom) return undefined
+    const out: Record<string, number> = {}
+    for (const uid of selectedIds) {
+      const parsed = parseFloat(custom.inputs[uid] ?? '')
+      out[uid] = Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+    }
+    return out
+  }, [custom, selectedIds])
+
+  /** Each selected person's share in dollars, in `selectedIds` order. */
+  function sharesFor(cents: number): number[] {
+    if (custom && entered) {
+      if (custom.method === 'exact') {
+        return selectedIds.map((uid) => Math.round(entered[uid] * 100) / 100)
+      }
+      if (custom.method === 'shares') {
+        return distributeByShares(cents, selectedIds, entered)
+      }
+      return distributeCents(cents, selectedIds, entered)
+    }
+    return distributeCents(cents, selectedIds, defaultWeights)
+  }
+
+  const shares = sharesFor(totalCents)
+  const enteredSum = entered
+    ? selectedIds.reduce((s, uid) => s + entered[uid], 0)
+    : 0
+
+  // What's wrong with the hand-entered split, if anything. Shown under the
+  // inputs as they're typed and again as the error if Save is pressed anyway.
+  let splitProblem: string | null = null
+  if (custom?.method === 'percent' && Math.abs(enteredSum - 100) > 0.5) {
+    splitProblem = `Percentages total ${enteredSum.toFixed(1)}% — must be 100%.`
+  } else if (custom?.method === 'exact' && validAmount) {
+    const left = totalCents - Math.round(enteredSum * 100)
+    if (left > 0) splitProblem = `${formatUSD(left / 100)} still to assign.`
+    if (left < 0) splitProblem = `${formatUSD(-left / 100)} over the total.`
+  } else if (custom?.method === 'shares' && enteredSum <= 0) {
+    splitProblem = 'Give at least one person a share.'
+  }
 
   function toggleSplit(userId: string) {
+    const adding = !splitBetween.has(userId)
     setSplitBetween((prev) => {
       const next = new Set(prev)
       if (next.has(userId)) next.delete(userId)
       else next.add(userId)
       return next
     })
-    // Who's involved changed, so any hand-tuned percentages no longer apply.
-    setOverride(null)
+    // Shares don't have to add up to anything, so they survive a change in
+    // who's involved: a newcomer just starts with one. Percentages and
+    // amounts would no longer total correctly, so those start over.
+    setCustom((prev) =>
+      prev?.method === 'shares'
+        ? adding
+          ? { ...prev, inputs: { ...prev.inputs, [userId]: '1' } }
+          : prev
+        : null,
+    )
   }
 
   function pickCategory(id: string) {
     setCategoryId(id)
-    setOverride(null)
   }
 
-  function startOverride() {
-    const seed: Record<string, string> = {}
-    for (const uid of selectedIds) {
-      const w = effectiveWeights?.[uid] ?? evenWeight(selectedIds.length)
-      seed[uid] = formatPercent(w)
+  /** Switches method, carrying the current result over as the starting point. */
+  function pickMethod(next: SplitMethod | 'default') {
+    if (next === 'default') {
+      setCustom(null)
+      return
     }
-    setOverride(seed)
+    if (next === custom?.method) return
+    const inputs: Record<string, string> = {}
+    selectedIds.forEach((uid, i) => {
+      if (next === 'shares') {
+        inputs[uid] = '1'
+      } else if (next === 'exact') {
+        inputs[uid] = totalCents > 0 ? shares[i].toFixed(2) : ''
+      } else {
+        const percent =
+          totalCents > 0 && custom
+            ? ((shares[i] * 100) / totalCents) * 100
+            : (defaultWeights?.[uid] ?? evenWeight(selectedIds.length))
+        inputs[uid] = formatPercent(percent)
+      }
+    })
+    setCustom({ method: next, inputs })
   }
 
-  function setPercent(userId: string, value: string) {
-    setOverride((prev) => {
-      const next = { ...(prev ?? {}), [userId]: value }
-      // With exactly two people the remainder is implied, so keep them paired.
-      if (selectedIds.length === 2) {
+  function setInput(userId: string, value: string) {
+    setCustom((prev) => {
+      if (!prev) return prev
+      const inputs = { ...prev.inputs, [userId]: value }
+      // Two people and percentages: the other side is implied, so keep the
+      // pair in step.
+      if (prev.method === 'percent' && selectedIds.length === 2) {
         const other = selectedIds.find((id) => id !== userId)
         const parsed = parseFloat(value)
         if (other && Number.isFinite(parsed)) {
-          next[other] = formatPercent(Math.round((100 - parsed) * 100) / 100)
+          inputs[other] = formatPercent(Math.round((100 - parsed) * 100) / 100)
         }
       }
-      return next
+      return { ...prev, inputs }
     })
   }
 
@@ -202,8 +259,8 @@ export default function ExpenseSheet({
       setError('Pick at least one person to split with')
       return
     }
-    if (overrideWeights && Math.abs(weightSum - 100) > 0.5) {
-      setError('Percentages must sum to 100')
+    if (splitProblem) {
+      setError(splitProblem)
       return
     }
 
@@ -211,8 +268,7 @@ export default function ExpenseSheet({
     setError(null)
 
     const trimmed = description.trim()
-    const totalCents = Math.round(amountNumber * 100)
-    const finalShares = distributeCents(totalCents, selectedIds, effectiveWeights)
+    const finalShares = sharesFor(totalCents)
 
     if (existing) {
       // --- Edit flow ---------------------------------------------------------
@@ -468,32 +524,46 @@ export default function ExpenseSheet({
 
         {selectedIds.length > 0 && (
           <div className="card rounded-2xl p-3.5">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                Split
-              </span>
-              {override ? (
-                <button
-                  type="button"
-                  onClick={() => setOverride(null)}
-                  className="text-[11.5px] font-semibold text-brand hover:text-brand-dark"
-                >
-                  Reset to default
-                </button>
-              ) : (
-                selectedIds.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={startOverride}
-                    className="text-[11.5px] font-semibold text-brand hover:text-brand-dark"
-                  >
-                    Adjust for this expense
-                  </button>
-                )
-              )}
-            </div>
+            <span className="block mb-2.5 text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+              Split
+            </span>
 
-            {!override && category && (
+            {selectedIds.length > 1 && (
+              <div
+                role="radiogroup"
+                aria-label="How to split"
+                className="grid grid-cols-4 gap-1 p-1 mb-3 rounded-xl bg-black/[.05]"
+              >
+                {(
+                  [
+                    ['default', defaultWeights ? 'Default' : 'Equally'],
+                    ['percent', 'Percent'],
+                    ['exact', 'Amounts'],
+                    ['shares', 'Shares'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const active = (custom?.method ?? 'default') === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => pickMethod(key)}
+                      className={`min-h-[34px] rounded-lg text-[12.5px] font-semibold transition -outline-offset-1 ${
+                        active
+                          ? 'bg-card text-ink shadow-card'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {!custom && category && (
               <div
                 className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs mb-2.5"
                 style={{
@@ -514,7 +584,7 @@ export default function ExpenseSheet({
               </div>
             )}
 
-            {override && selectedIds.length === 2 ? (
+            {custom?.method === 'percent' && selectedIds.length === 2 ? (
               <SplitSlider
                 leftName={
                   members.find((m) => m.user_id === selectedIds[0])
@@ -524,22 +594,33 @@ export default function ExpenseSheet({
                   members.find((m) => m.user_id === selectedIds[1])
                     ?.display_name ?? ''
                 }
-                value={parseFloat(override[selectedIds[0]] ?? '50')}
-                onChange={(v) => setPercent(selectedIds[0], String(v))}
+                value={parseFloat(custom.inputs[selectedIds[0]] ?? '50')}
+                onChange={(v) => setInput(selectedIds[0], String(v))}
               />
             ) : null}
 
             <ul className="flex flex-col gap-2.5 mt-2.5">
               {selectedIds.map((uid, i) => {
-                const member = members.find((m) => m.user_id === uid)
-                const weight =
-                  effectiveWeights?.[uid] ?? evenWeight(selectedIds.length)
+                const name =
+                  members.find((m) => m.user_id === uid)?.display_name ??
+                  'Unknown'
+                const share = shares[i] ?? 0
+                // With two people the slider is the percentage input.
+                const method =
+                  custom?.method === 'percent' && selectedIds.length === 2
+                    ? null
+                    : (custom?.method ?? null)
+                const inputClass =
+                  // No native spinner: it would sit on top of the unit suffix.
+                  'w-full py-1.5 rounded-lg border border-line-strong bg-app font-mono text-[12.5px] text-right focus:outline-none focus:border-brand [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
+                const affixClass =
+                  'absolute font-mono text-[11px] text-muted pointer-events-none'
                 return (
                   <li key={uid} className="flex items-center gap-2.5">
                     <span className="flex-1 min-w-0 text-[13.5px] font-semibold text-ink truncate">
-                      {member?.display_name ?? 'Unknown'}
+                      {name}
                     </span>
-                    {override && selectedIds.length !== 2 ? (
+                    {method === 'percent' ? (
                       <span className="relative flex items-center w-[74px]">
                         <input
                           type="number"
@@ -547,31 +628,68 @@ export default function ExpenseSheet({
                           max="100"
                           step="0.1"
                           inputMode="decimal"
-                          aria-label={`${member?.display_name ?? 'Member'} percentage`}
-                          value={override[uid] ?? ''}
-                          onChange={(e) => setPercent(uid, e.target.value)}
-                          className="w-full pl-2 pr-5 py-1.5 rounded-lg border border-line-strong bg-app font-mono text-[12.5px] text-right focus:outline-none focus:border-brand"
+                          aria-label={`${name} percentage`}
+                          value={custom?.inputs[uid] ?? ''}
+                          onChange={(e) => setInput(uid, e.target.value)}
+                          className={`${inputClass} pl-2 pr-5`}
                         />
-                        <span className="absolute right-2 font-mono text-[11px] text-muted pointer-events-none">
-                          %
-                        </span>
+                        <span className={`${affixClass} right-2`}>%</span>
+                      </span>
+                    ) : method === 'shares' ? (
+                      <span className="relative flex items-center w-[74px]">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          inputMode="decimal"
+                          aria-label={`${name} shares`}
+                          value={custom?.inputs[uid] ?? ''}
+                          onChange={(e) => setInput(uid, e.target.value)}
+                          className={`${inputClass} pl-2 pr-5`}
+                        />
+                        <span className={`${affixClass} right-2`}>×</span>
+                      </span>
+                    ) : method === 'exact' ? (
+                      <span className="relative flex items-center w-[104px]">
+                        <span className={`${affixClass} left-2.5`}>$</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          aria-label={`${name} amount`}
+                          value={custom?.inputs[uid] ?? ''}
+                          onChange={(e) => setInput(uid, e.target.value)}
+                          className={`${inputClass} pl-5 pr-2.5`}
+                        />
                       </span>
                     ) : (
                       <span className="w-12 text-right font-mono text-[12.5px] text-muted">
-                        {formatPercent(weight)}%
+                        {formatPercent(
+                          totalCents > 0
+                            ? ((share * 100) / totalCents) * 100
+                            : (entered?.[uid] ??
+                                defaultWeights?.[uid] ??
+                                evenWeight(selectedIds.length)),
+                        )}
+                        %
                       </span>
                     )}
-                    <span className="w-[70px] text-right font-mono tabular text-[13px] font-semibold text-ink">
-                      {formatUSD(shares[i] ?? 0)}
-                    </span>
+                    {/* The typed amount is the share, so don't repeat it. */}
+                    {method !== 'exact' && (
+                      <span className="w-[70px] text-right font-mono tabular text-[13px] font-semibold text-ink">
+                        {formatUSD(share)}
+                      </span>
+                    )}
                   </li>
                 )
               })}
             </ul>
 
-            {override && Math.abs(weightSum - 100) > 0.5 && (
+            {splitProblem && (
               <p className="mt-2.5 text-[11.5px] font-semibold text-accent-dark">
-                Percentages total {weightSum.toFixed(1)}% — must be 100%.
+                {splitProblem}
               </p>
             )}
           </div>
@@ -618,16 +736,16 @@ export default function ExpenseSheet({
 }
 
 /**
- * Percentages to pre-fill the "adjust" panel with when an existing expense's
- * splits don't match what its category/group default would produce — i.e. it
- * was hand-tuned. Returns null when the splits still match the default.
+ * How to reopen an existing expense: null when its splits are exactly what
+ * its category / group default would produce, otherwise the hand-entered
+ * split that reproduces them (see `inferSplit`).
  */
-function deriveOverride(
+function deriveCustom(
   existing: ExpenseWithSplits,
   group: Group,
   members: GroupMember[],
   categories: ExpenseCategory[],
-): Record<string, string> | null {
+): CustomSplit | null {
   const totalCents = Math.round(Number(existing.amount) * 100)
   if (totalCents <= 0) return null
 
@@ -649,15 +767,22 @@ function deriveOverride(
     userIds: ids,
   })
   const expected = distributeCents(totalCents, ids, defaults)
-  const matches = ids.every(
-    (uid, i) => (splitByUser.get(uid) ?? 0) === Math.round(expected[i] * 100),
-  )
+  const cents = ids.map((uid) => splitByUser.get(uid) ?? 0)
+  const matches = cents.every((c, i) => c === Math.round(expected[i] * 100))
   if (matches) return null
 
-  return Object.fromEntries(
-    ids.map((uid) => [
-      uid,
-      formatPercent(((splitByUser.get(uid) ?? 0) / totalCents) * 100),
-    ]),
-  )
+  const { method, values } = inferSplit(totalCents, cents)
+  return {
+    method,
+    inputs: Object.fromEntries(
+      ids.map((uid, i) => [
+        uid,
+        method === 'exact'
+          ? values[i].toFixed(2)
+          : method === 'percent'
+            ? formatPercent(values[i])
+            : String(values[i]),
+      ]),
+    ),
+  }
 }
