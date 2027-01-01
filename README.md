@@ -8,6 +8,7 @@ A free, installable Splitwise alternative built as a Progressive Web App. Create
 - 🗓️ Month-by-month calendar view of everything the group has spent
 - 🔎 Date-range filtering — this month, last 30 days, year to date, custom…
 - 🏷️ Categories with per-category default splits and monthly breakdowns
+- 🕘 Activity log of every change, with undo for deletions
 - 🤝 Groups joined by 6-character invite codes
 - 🧮 Optimal-ish debt settlement (greedy pairing, integer-cent precision)
 - 📱 Installable PWA — works offline once loaded
@@ -85,6 +86,23 @@ The **Calendar** tab stays month-by-month, and follows the range whenever the
 range is a single calendar month. **Settle** always covers the group's whole
 history — balances for part of a period wouldn't mean anything. The logic is
 in [`src/lib/dateRange.ts`](./src/lib/dateRange.ts).
+
+## Activity log and undo
+
+The **Activity** tab lists who added, edited, deleted or restored each expense
+and payment, newest first, with the before and after of every edited field.
+
+Deleting an expense or a payment shows an **Undo** button for a few seconds.
+After that, the person who created it can still bring it back with **Restore**
+on its entry in the log; it returns with its original id, date and shares.
+
+Entries are written by the app right after a change is saved, into the
+`activity_log` table. That table has no update or delete policy, so the history
+can't be edited afterwards. Names and amounts are copied into each entry as
+text, so it still reads correctly after someone leaves the group or a category
+is renamed. If the table is missing (the schema hasn't been re-applied since
+this feature was added), everything else keeps working and the Activity tab
+says why it's empty. See [`src/lib/activity.ts`](./src/lib/activity.ts).
 
 ## Setup
 
