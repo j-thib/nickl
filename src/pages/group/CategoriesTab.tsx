@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
-import MonthBar from '../../components/MonthBar'
+import DateRangeBar from '../../components/DateRangeBar'
 import EmptyState from '../../components/EmptyState'
 import SectionHead from '../../components/SectionHead'
 import CategoryDot from '../../components/CategoryDot'
 import { ChartIcon, ChevronRightIcon, PlusIcon } from '../../components/Icon'
 import { UNCATEGORIZED_COLOR } from '../../lib/categories'
-import { monthKey, monthLabel, shiftMonth } from '../../lib/dates'
+import { inRange, rangeLabel, shiftRange } from '../../lib/dateRange'
+import type { DateRange } from '../../lib/dateRange'
 import { formatUSD, formatUSDShort } from '../../lib/money'
 import { describeSplit } from '../../lib/split'
 import type {
@@ -35,9 +36,10 @@ type Props = {
   categories: ExpenseCategory[]
   group: Group
   members: GroupMember[]
-  month: string
-  setMonth: (month: string) => void
-  months: string[]
+  range: DateRange
+  setRange: (range: DateRange) => void
+  earliest: string | null
+  latest: string | null
   onEditCategory: (category: ExpenseCategory) => void
   onNewCategory: () => void
   onDrillDown: (categoryId: string) => void
@@ -48,21 +50,22 @@ export default function CategoriesTab({
   categories,
   group,
   members,
-  month,
-  setMonth,
-  months,
+  range,
+  setRange,
+  earliest,
+  latest,
   onEditCategory,
   onNewCategory,
   onDrillDown,
 }: Props) {
-  const previousKey = shiftMonth(month, -1)
 
   const { slices, total, count } = useMemo(() => {
-    const sum = (key: string) => {
+    const sum = (period: DateRange | null) => {
       const totals: Record<string, number> = {}
       const counts: Record<string, number> = {}
+      if (period === null) return { totals, counts }
       for (const e of expenses) {
-        if (monthKey(e.spent_at) !== key) continue
+        if (!inRange(e.spent_at, period)) continue
         const id = e.category_id ?? UNCATEGORIZED
         totals[id] = (totals[id] ?? 0) + Number(e.amount)
         counts[id] = (counts[id] ?? 0) + 1
@@ -70,8 +73,10 @@ export default function CategoriesTab({
       return { totals, counts }
     }
 
-    const current = sum(month)
-    const previous = sum(previousKey)
+    const current = sum(range)
+    // The like-for-like period before this one (last month, the same stretch
+    // of last year, …). Open-ended ranges have none, so show no change.
+    const previous = sum(shiftRange(range, -1))
 
     const rows: Slice[] = categories.map((c) => ({
       id: c.id,
@@ -106,7 +111,7 @@ export default function CategoriesTab({
       total: withSpend.reduce((s, r) => s + r.total, 0),
       count: withSpend.reduce((s, r) => s + r.count, 0),
     }
-  }, [expenses, categories, month, previousKey])
+  }, [expenses, categories, range])
 
   // Donut arcs, each offset to start where the previous one ended.
   const arcs = useMemo(() => {
@@ -127,7 +132,12 @@ export default function CategoriesTab({
 
   return (
     <>
-      <MonthBar month={month} setMonth={setMonth} months={months} />
+      <DateRangeBar
+        range={range}
+        setRange={setRange}
+        earliest={earliest}
+        latest={latest}
+      />
 
       <div className="lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
         <div className="min-w-0">
@@ -214,11 +224,11 @@ export default function CategoriesTab({
             </ul>
           </div>
 
-          <SectionHead label="Breakdown" trailing={monthLabel(month)} />
+          <SectionHead label="Breakdown" trailing={rangeLabel(range)} />
           {slices.length === 0 ? (
             <EmptyState
               icon={ChartIcon}
-              title="No spending this month"
+              title="No spending in this period"
               body="Category totals will appear here."
             />
           ) : (

@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
-import MonthBar from '../../components/MonthBar'
+import DateRangeBar from '../../components/DateRangeBar'
 import EmptyState from '../../components/EmptyState'
 import { ReceiptIcon } from '../../components/Icon'
 import ExpenseRow, { ExpenseList } from './ExpenseRow'
 import { UNCATEGORIZED_COLOR, withAlpha } from '../../lib/categories'
-import { formatDayShort, formatWeekday, monthKey, monthLabel } from '../../lib/dates'
+import { formatDayShort, formatWeekday, todayISO } from '../../lib/dates'
+import { inRange, rangeLabel } from '../../lib/dateRange'
+import type { DateRange } from '../../lib/dateRange'
 import { formatUSD } from '../../lib/money'
 import type { ExpenseCategory } from '../../lib/database.types'
 import { UNCATEGORIZED } from './types'
@@ -17,9 +19,10 @@ type Props = {
   nameById: Record<string, string>
   memberCount: number
   currentUserId: string | undefined
-  month: string
-  setMonth: (month: string) => void
-  months: string[]
+  range: DateRange
+  setRange: (range: DateRange) => void
+  earliest: string | null
+  latest: string | null
   filterCategoryId: string | null
   setFilterCategoryId: (id: string | null) => void
   onOpen: (expense: ExpenseWithSplits) => void
@@ -32,31 +35,32 @@ export default function ExpensesTab({
   nameById,
   memberCount,
   currentUserId,
-  month,
-  setMonth,
-  months,
+  range,
+  setRange,
+  earliest,
+  latest,
   filterCategoryId,
   setFilterCategoryId,
   onOpen,
 }: Props) {
-  const inMonth = useMemo(
+  const inPeriod = useMemo(
     () =>
       expenses
-        .filter((e) => monthKey(e.spent_at) === month)
+        .filter((e) => inRange(e.spent_at, range))
         .sort(
           (a, b) =>
             b.spent_at.localeCompare(a.spent_at) ||
             b.created_at.localeCompare(a.created_at),
         ),
-    [expenses, month],
+    [expenses, range],
   )
 
   const rows = useMemo(() => {
-    if (!filterCategoryId) return inMonth
+    if (!filterCategoryId) return inPeriod
     if (filterCategoryId === UNCATEGORIZED)
-      return inMonth.filter((e) => e.category_id === null)
-    return inMonth.filter((e) => e.category_id === filterCategoryId)
-  }, [inMonth, filterCategoryId])
+      return inPeriod.filter((e) => e.category_id === null)
+    return inPeriod.filter((e) => e.category_id === filterCategoryId)
+  }, [inPeriod, filterCategoryId])
 
   // Consecutive same-day expenses share a header.
   const days = useMemo(() => {
@@ -70,7 +74,7 @@ export default function ExpensesTab({
   }, [rows])
 
   const total = rows.reduce((s, e) => s + Number(e.amount), 0)
-  const monthTotal = inMonth.reduce((s, e) => s + Number(e.amount), 0)
+  const periodTotal = inPeriod.reduce((s, e) => s + Number(e.amount), 0)
   const filterName =
     filterCategoryId === UNCATEGORIZED
       ? 'Uncategorized'
@@ -78,11 +82,11 @@ export default function ExpensesTab({
         ? (categoryMap[filterCategoryId]?.name ?? 'Category')
         : 'Total'
 
-  // Filter options: only categories with spend this month, biggest first in
+  // Filter options: only categories with spend in the period, biggest first in
   // the desktop panel and in the group's own order on the chip rail.
   const filters = useMemo(() => {
     const totals = new Map<string | null, number>()
-    for (const e of inMonth) {
+    for (const e of inPeriod) {
       totals.set(e.category_id, (totals.get(e.category_id) ?? 0) + Number(e.amount))
     }
     const out: { id: string; name: string; color?: string; total: number }[] =
@@ -102,14 +106,25 @@ export default function ExpensesTab({
       })
     }
     return out
-  }, [inMonth, categories])
+  }, [inPeriod, categories])
+
+  const periodLabel = rangeLabel(range)
+  // Day headings only need a year once the list reaches outside this one.
+  const thisYear = todayISO().slice(0, 4)
+  const showYear = rows.some((e) => e.spent_at.slice(0, 4) !== thisYear)
+  const spanDays = new Set(rows.map((e) => e.spent_at)).size
 
   const toggleFilter = (id: string) =>
     setFilterCategoryId(filterCategoryId === id ? null : id)
 
   return (
     <>
-      <MonthBar month={month} setMonth={setMonth} months={months} />
+      <DateRangeBar
+        range={range}
+        setRange={setRange}
+        earliest={earliest}
+        latest={latest}
+      />
 
       <div className="lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
         <div className="min-w-0">
@@ -118,7 +133,7 @@ export default function ExpensesTab({
           <div className="lg:hidden">
             <div className="flex items-baseline justify-between gap-3 px-1 pt-4 pb-3">
               <span className="eyebrow truncate">
-                {filterName} · {monthLabel(month)}
+                {filterName} · {periodLabel}
               </span>
               <span className="font-mono tabular text-[22px] font-semibold tracking-tight text-ink">
                 {formatUSD(total)}
@@ -146,8 +161,16 @@ export default function ExpensesTab({
           {days.length === 0 ? (
             <EmptyState
               icon={ReceiptIcon}
-              title="Nothing logged this month"
-              body="Add the first expense to get started."
+              title={
+                filterCategoryId
+                  ? 'Nothing in this category'
+                  : 'Nothing logged in this period'
+              }
+              body={
+                expenses.length === 0
+                  ? 'Add the first expense to get started.'
+                  : 'Try a wider date range, or add an expense.'
+              }
             />
           ) : (
             days.map((day) => (
@@ -155,6 +178,7 @@ export default function ExpensesTab({
                 <div className="eyebrow flex items-baseline justify-between gap-3 px-1 pb-2">
                   <h2 className="truncate">
                     {formatWeekday(day.date)}, {formatDayShort(day.date)}
+                    {showYear && `, ${day.date.slice(0, 4)}`}
                   </h2>
                   <span className="shrink-0 font-mono tabular tracking-normal">
                     {formatUSD(day.items.reduce((s, e) => s + Number(e.amount), 0))}
@@ -179,13 +203,14 @@ export default function ExpensesTab({
 
         <aside className="hidden lg:block sticky top-8 card rounded-3xl p-5">
           <span className="eyebrow">
-            {filterName} · {monthLabel(month)}
+            {filterName} · {periodLabel}
           </span>
           <div className="mt-1 font-mono tabular text-[30px] font-semibold leading-tight tracking-tight text-ink">
             {formatUSD(total)}
           </div>
           <div className="text-xs text-muted">
             {rows.length} expense{rows.length === 1 ? '' : 's'}
+            {spanDays > 1 && ` across ${spanDays} days`}
           </div>
 
           {filters.length > 0 && (
@@ -194,7 +219,7 @@ export default function ExpensesTab({
               <ul className="flex flex-col gap-0.5 -mx-2">
                 <FilterRow
                   label="All categories"
-                  amount={monthTotal}
+                  amount={periodTotal}
                   active={!filterCategoryId}
                   onClick={() => setFilterCategoryId(null)}
                 />

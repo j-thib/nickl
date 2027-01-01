@@ -6,6 +6,7 @@ A free, installable Splitwise alternative built as a Progressive Web App. Create
 
 - 💸 Expense logging with custom splits
 - 🗓️ Month-by-month calendar view of everything the group has spent
+- 🔎 Date-range filtering — this month, last 30 days, year to date, custom…
 - 🏷️ Categories with per-category default splits and monthly breakdowns
 - 🤝 Groups joined by 6-character invite codes
 - 🧮 Optimal-ish debt settlement (greedy pairing, integer-cent precision)
@@ -32,10 +33,11 @@ src/
   components/    Spinner, Sheet (bottom sheet / desktop dialog), BottomNav +
                  Sidebar (phone and desktop navigation), MonthBar, Icon set,
                  CategoryDot, Avatar, SplitSlider, SectionHead, EmptyState,
-                 AuthShell
+                 AuthShell, DateRangeBar (period picker)
   contexts/      AuthContext, ToastContext
   lib/           supabase client, generated types, settlement algorithm,
-                 split/date/money helpers, category palette + defaults
+                 split/date/date-range/money helpers, category palette +
+                 defaults
   pages/         AuthPage, GroupListPage, GroupDetailPage, GroupSettingsPage
   pages/group/   The four tabs behind the bottom nav (Expenses, Calendar,
                  Categories, Settle) plus the expense/category/payment sheets
@@ -66,6 +68,21 @@ Expenses carry a `spent_at` date (not just `created_at`), which is what the
 drill-down, and a 6-month trend. Existing expenses are backfilled from
 `created_at` when the schema migration runs. Deleting a category leaves its
 expenses in place — they show up as uncategorized.
+
+## Date ranges
+
+The **Expenses** and **Categories** tabs report on a date range rather than a
+fixed month. Presets: this month, last month, last 30 days, last 3 months, year
+to date, last year, all time — plus a custom from/to range, either side of
+which can be left open. The arrows step to the neighbouring like-for-like
+period: the previous month for a month, the same stretch of last year for year
+to date, and the preceding N days for anything else. That same "previous
+period" is what the category breakdown's +/- percentages compare against.
+
+The **Calendar** tab stays month-by-month, and follows the range whenever the
+range is a single calendar month. **Settle** always covers the group's whole
+history — balances for part of a period wouldn't mean anything. The logic is
+in [`src/lib/dateRange.ts`](./src/lib/dateRange.ts).
 
 ## Setup
 
