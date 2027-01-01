@@ -17,10 +17,17 @@ import {
   singleMonth,
 } from '../lib/dateRange'
 import type { DateRange } from '../lib/dateRange'
+import { expenseChanges } from '../lib/activity'
+import type {
+  ActivityAction,
+  ActivityDetails,
+  ActivityEntry,
+} from '../lib/activity'
 import ExpensesTab from './group/ExpensesTab'
 import CalendarTab from './group/CalendarTab'
 import CategoriesTab from './group/CategoriesTab'
 import SettleTab from './group/SettleTab'
+import ActivityTab from './group/ActivityTab'
 import ExpenseSheet from './group/ExpenseSheet'
 import CategorySheet from './group/CategorySheet'
 import PaymentSheet from './group/PaymentSheet'
@@ -29,6 +36,7 @@ import type {
   ExpenseCategory,
   Group,
   GroupMember,
+  Json,
   Payment,
 } from '../lib/database.types'
 
@@ -41,6 +49,9 @@ type CategorySheetState =
   | { mode: 'new' }
   | { mode: 'edit'; category: ExpenseCategory }
   | null
+
+// How much history the Activity tab loads.
+const ACTIVITY_LIMIT = 200
 
 // Content column: phone width, a little wider on tablets, full dashboard
 // width once the sidebar is showing.
@@ -64,6 +75,8 @@ export default function GroupDetailPage({
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
   const [expenses, setExpenses] = useState<ExpenseWithSplits[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
+  const [activity, setActivity] = useState<ActivityEntry[]>([])
+  const [activityError, setActivityError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   // Two period selections: the calendar works a month at a time, while the
@@ -81,7 +94,7 @@ export default function GroupDetailPage({
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
-    const [membersRes, categoriesRes, expensesRes, paymentsRes] =
+    const [membersRes, categoriesRes, expensesRes, paymentsRes, activityRes] =
       await Promise.all([
         supabase
           .from('group_members')
@@ -103,8 +116,15 @@ export default function GroupDetailPage({
           .select('*')
           .eq('group_id', group.id)
           .order('created_at', { ascending: false }),
+        supabase
+          .from('activity_log')
+          .select('*')
+          .eq('group_id', group.id)
+          .order('created_at', { ascending: false })
+          .limit(ACTIVITY_LIMIT),
       ])
 
+    // activityRes is deliberately left out — see below.
     const failed = [membersRes, categoriesRes, expensesRes, paymentsRes].find(
       (r) => r.error,
     )
@@ -117,6 +137,10 @@ export default function GroupDetailPage({
     setMembers(membersRes.data ?? [])
     setExpenses((expensesRes.data ?? []) as ExpenseWithSplits[])
     setPayments(paymentsRes.data ?? [])
+    // The log is a convenience: if it can't be read, say so on its own tab
+    // and leave the rest of the group usable.
+    setActivity((activityRes.data ?? []) as unknown as ActivityEntry[])
+    setActivityError(activityRes.error?.message ?? null)
 
     // First visit to a group: give it a starter set of categories. The unique
     // (group_id, name) index makes this safe if two members race.
@@ -193,8 +217,61 @@ export default function GroupDetailPage({
     return { earliest: lo, latest: hi }
   }, [expenses])
 
+  /**
+   * Adds an entry to the activity log. Best effort by design: the change it
+   * describes has already been saved, so a failure here is logged to the
+   * console and never surfaces as an error on the change itself.
+   */
+  async function recordActivity(
+    action: ActivityAction,
+    entityId: string,
+    details: ActivityDetails,
+  ) {
+    if (!user) return
+    const { data, error: logError } = await supabase
+      .from('activity_log')
+      .insert({
+        group_id: group.id,
+        actor_id: user.id,
+        action,
+        entity_id: entityId,
+        details: details as unknown as Json,
+      })
+      .select()
+      .single()
+    if (logError || !data) {
+      console.warn('Could not write to the activity log', logError)
+      return
+    }
+    setActivity((prev) =>
+      [data as unknown as ActivityEntry, ...prev].slice(0, ACTIVITY_LIMIT),
+    )
+  }
+
+  const paymentDetails = (payment: Payment): ActivityDetails => ({
+    amount: Number(payment.amount),
+    from_name: nameById[payment.paid_by] ?? 'Unknown',
+    to_name: nameById[payment.paid_to] ?? 'Unknown',
+  })
+
   function handleExpenseSaved(expense: ExpenseWithSplits) {
     const isEdit = expenseSheet?.mode === 'edit'
+    const summary = {
+      description: expense.description,
+      amount: Number(expense.amount),
+    }
+    if (expenseSheet?.mode === 'edit') {
+      const changes = expenseChanges(expenseSheet.expense, expense, {
+        nameById,
+        categoryMap,
+      })
+      // Saving without changing anything isn't worth an entry.
+      if (changes.length > 0) {
+        void recordActivity('expense_edited', expense.id, { ...summary, changes })
+      }
+    } else {
+      void recordActivity('expense_added', expense.id, summary)
+    }
     setExpenses((prev) =>
       isEdit
         ? prev.map((e) => (e.id === expense.id ? expense : e))
@@ -210,9 +287,56 @@ export default function GroupDetailPage({
   }
 
   function handleExpenseDeleted(expenseId: string) {
+    const deleted = expenses.find((e) => e.id === expenseId)
     setExpenses((prev) => prev.filter((e) => e.id !== expenseId))
     setExpenseSheet(null)
-    showToast('Expense deleted')
+    if (!deleted) {
+      showToast('Expense deleted')
+      return
+    }
+    void recordActivity('expense_deleted', expenseId, {
+      description: deleted.description,
+      amount: Number(deleted.amount),
+      expense: deleted,
+    })
+    showToast('Expense deleted', {
+      label: 'Undo',
+      onClick: () => void restoreExpense(deleted),
+    })
+  }
+
+  /**
+   * Puts a deleted expense back exactly as it was — same id, same timestamps,
+   * same shares. Used by the Undo toast and by Restore in the activity log.
+   */
+  async function restoreExpense(expense: ExpenseWithSplits) {
+    const { splits, ...row } = expense
+    const { error: expenseError } = await supabase.from('expenses').insert(row)
+    if (expenseError) {
+      showToast(`Couldn’t restore: ${expenseError.message}`)
+      return
+    }
+    const { error: splitsError } = await supabase
+      .from('expense_splits')
+      .insert(splits)
+    if (splitsError) {
+      // Don't leave an expense behind that nobody owes anything on.
+      await supabase.from('expenses').delete().eq('id', row.id)
+      showToast(`Couldn’t restore: ${splitsError.message}`)
+      return
+    }
+    setExpenses((prev) =>
+      [expense, ...prev.filter((e) => e.id !== expense.id)].sort(
+        (a, b) =>
+          b.spent_at.localeCompare(a.spent_at) ||
+          b.created_at.localeCompare(a.created_at),
+      ),
+    )
+    void recordActivity('expense_restored', expense.id, {
+      description: expense.description,
+      amount: Number(expense.amount),
+    })
+    showToast('Expense restored')
   }
 
   function handleCategorySaved(category: ExpenseCategory) {
@@ -244,6 +368,7 @@ export default function GroupDetailPage({
   function handlePaymentSaved(payment: Payment) {
     setPayments((prev) => [payment, ...prev])
     setPaymentSheetOpen(false)
+    void recordActivity('payment_recorded', payment.id, paymentDetails(payment))
     showToast('Payment recorded')
   }
 
@@ -256,8 +381,37 @@ export default function GroupDetailPage({
       setError(deleteError.message)
       return
     }
+    const deleted = payments.find((p) => p.id === paymentId)
     setPayments((prev) => prev.filter((p) => p.id !== paymentId))
-    showToast('Payment deleted')
+    if (!deleted) {
+      showToast('Payment deleted')
+      return
+    }
+    void recordActivity('payment_deleted', paymentId, {
+      ...paymentDetails(deleted),
+      payment: deleted,
+    })
+    showToast('Payment deleted', {
+      label: 'Undo',
+      onClick: () => void restorePayment(deleted),
+    })
+  }
+
+  async function restorePayment(payment: Payment) {
+    const { error: insertError } = await supabase
+      .from('payments')
+      .insert(payment)
+    if (insertError) {
+      showToast(`Couldn’t restore: ${insertError.message}`)
+      return
+    }
+    setPayments((prev) =>
+      [payment, ...prev.filter((p) => p.id !== payment.id)].sort((a, b) =>
+        b.created_at.localeCompare(a.created_at),
+      ),
+    )
+    void recordActivity('payment_restored', payment.id, paymentDetails(payment))
+    showToast('Payment restored')
   }
 
   const showFab = !loading && (tab === 'expenses' || tab === 'calendar')
@@ -340,7 +494,7 @@ export default function GroupDetailPage({
                   setTab('expenses')
                 }}
               />
-            ) : (
+            ) : tab === 'settle' ? (
               <SettleTab
                 expenses={expenses}
                 payments={payments}
@@ -349,6 +503,20 @@ export default function GroupDetailPage({
                 currentUserId={user?.id}
                 onRecordPayment={() => setPaymentSheetOpen(true)}
                 onDeletePayment={handleDeletePayment}
+              />
+            ) : (
+              <ActivityTab
+                entries={activity}
+                error={activityError}
+                nameById={nameById}
+                currentUserId={user?.id}
+                expenses={expenses}
+                payments={payments}
+                onOpenExpense={(expense) =>
+                  setExpenseSheet({ mode: 'edit', expense })
+                }
+                onRestoreExpense={(expense) => void restoreExpense(expense)}
+                onRestorePayment={(payment) => void restorePayment(payment)}
               />
             )}
           </div>

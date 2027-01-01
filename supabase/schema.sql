@@ -115,6 +115,22 @@ create table if not exists public.payments (
   created_at  timestamptz not null default now()
 );
 
+-- Append-only history of who added, changed or removed what in a group.
+-- The client writes one row alongside each change; there are no UPDATE or
+-- DELETE policies, so entries can't be rewritten afterwards. `details` holds
+-- what the entry needs to be readable on its own (description, amount, a list
+-- of field changes) and, for deletions, a snapshot of the removed row so it
+-- can be restored.
+create table if not exists public.activity_log (
+  id         uuid primary key default gen_random_uuid(),
+  group_id   uuid not null references public.groups (id) on delete cascade,
+  actor_id   uuid not null references auth.users (id),
+  action     text not null,
+  entity_id  uuid,
+  details    jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
 -- ----------------------------------------------------------------------------
 -- Indexes (FKs aren't auto-indexed by Postgres; these matter for our queries)
 -- ----------------------------------------------------------------------------
@@ -131,6 +147,7 @@ create index if not exists expense_splits_user_id_idx   on public.expense_splits
 create index if not exists payments_group_id_idx       on public.payments (group_id);
 create index if not exists payments_paid_by_idx        on public.payments (paid_by);
 create index if not exists payments_paid_to_idx        on public.payments (paid_to);
+create index if not exists activity_log_group_created_idx on public.activity_log (group_id, created_at desc);
 
 -- ----------------------------------------------------------------------------
 -- Membership check: SECURITY DEFINER to break the RLS-recursion that would
@@ -165,6 +182,7 @@ alter table public.expense_categories enable row level security;
 alter table public.expenses        enable row level security;
 alter table public.expense_splits  enable row level security;
 alter table public.payments        enable row level security;
+alter table public.activity_log    enable row level security;
 
 -- groups ---------------------------------------------------------------------
 drop policy if exists groups_select_members  on public.groups;
@@ -332,6 +350,21 @@ create policy payments_update_creator on public.payments
 
 create policy payments_delete_creator on public.payments
   for delete using (created_by = auth.uid());
+
+-- activity_log ---------------------------------------------------------------
+-- Readable by the whole group; writable only as yourself. Deliberately no
+-- UPDATE or DELETE policy: the log is append-only.
+drop policy if exists activity_log_select_in_group on public.activity_log;
+drop policy if exists activity_log_insert_self     on public.activity_log;
+
+create policy activity_log_select_in_group on public.activity_log
+  for select using (public.is_group_member(group_id));
+
+create policy activity_log_insert_self on public.activity_log
+  for insert with check (
+    public.is_group_member(group_id)
+    and actor_id = auth.uid()
+  );
 
 -- ----------------------------------------------------------------------------
 -- Join-by-invite RPC.

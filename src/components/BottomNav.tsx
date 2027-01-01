@@ -15,12 +15,18 @@ export default function BottomNav({ tab, setTab }: Props) {
       aria-label="Main"
       className="lg:hidden fixed bottom-0 inset-x-0 z-20 border-t border-line bg-card/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="relative max-w-[480px] sm:max-w-[640px] mx-auto grid grid-cols-4">
+      <div
+        className="relative max-w-[480px] sm:max-w-[640px] mx-auto grid"
+        style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
+      >
         {/* Sliding indicator above the active item. */}
         <span
           aria-hidden="true"
-          className="absolute top-0 left-0 w-1/4 flex justify-center transition-transform duration-300 ease-out pointer-events-none"
-          style={{ transform: `translateX(${activeIndex * 100}%)` }}
+          className="absolute top-0 left-0 flex justify-center transition-transform duration-300 ease-out pointer-events-none"
+          style={{
+            width: `${100 / TABS.length}%`,
+            transform: `translateX(${activeIndex * 100}%)`,
+          }}
         >
           <span className="w-8 h-[3px] rounded-b-full bg-brand" />
         </span>

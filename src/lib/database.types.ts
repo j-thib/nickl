@@ -285,6 +285,44 @@ export interface Database {
           },
         ]
       }
+      activity_log: {
+        Row: {
+          id: string
+          group_id: string
+          actor_id: string
+          action: string
+          entity_id: string | null
+          details: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          group_id: string
+          actor_id: string
+          action: string
+          entity_id?: string | null
+          details?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          group_id?: string
+          actor_id?: string
+          action?: string
+          entity_id?: string | null
+          details?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'activity_log_group_id_fkey'
+            columns: ['group_id']
+            isOneToOne: false
+            referencedRelation: 'groups'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: { [_ in never]: never }
     Functions: {
