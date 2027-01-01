@@ -27,6 +27,7 @@ const member = (
   group_id: 'g1',
   user_id,
   display_name,
+  is_placeholder: false,
   joined_at: '2026-01-01T00:00:00Z',
   split_percentage,
 })

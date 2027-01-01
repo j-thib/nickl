@@ -138,6 +138,11 @@ export default function SettleTab({
                   {m.user_id === currentUserId && (
                     <span className="ml-1.5 font-normal text-muted">(you)</span>
                   )}
+                  {m.is_placeholder && (
+                    <span className="ml-1.5 font-normal text-muted">
+                      (hasn’t joined)
+                    </span>
+                  )}
                 </span>
                 <span className={`text-[13px] shrink-0 ${color}`}>
                   {state === 'settled' ? (

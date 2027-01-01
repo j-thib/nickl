@@ -24,10 +24,13 @@ create table if not exists public.groups (
               check (split_mode in ('equal', 'percentage'))
 );
 
+-- A member either has an account (`user_id` set) or is a placeholder for
+-- someone who hasn't joined yet (`user_id` null). See "Members without
+-- accounts" further down for how placeholders are referenced and claimed.
 create table if not exists public.group_members (
   id               uuid primary key default gen_random_uuid(),
   group_id         uuid not null references public.groups (id) on delete cascade,
-  user_id          uuid not null references auth.users (id) on delete cascade,
+  user_id          uuid references auth.users (id) on delete cascade,
   display_name     text not null,
   joined_at        timestamptz not null default now(),
   split_percentage numeric,  -- non-null only when split_mode = 'percentage'
@@ -47,6 +50,9 @@ end $$;
 
 alter table public.group_members
   add column if not exists split_percentage numeric;
+
+alter table public.group_members
+  alter column user_id drop not null;
 
 -- Per-group expense categories. `split_mode = 'custom'` means new expenses in
 -- this category start from `split_weights` (a { user_id: percentage } object
@@ -70,7 +76,7 @@ create table if not exists public.expenses (
   group_id    uuid not null references public.groups (id) on delete cascade,
   description text not null,
   amount      numeric not null,
-  paid_by     uuid not null references auth.users (id),
+  paid_by     uuid not null,  -- a person: auth user id, or a placeholder's group_members.id
   created_by  uuid not null references auth.users (id),
   created_at  timestamptz not null default now(),
   category_id uuid references public.expense_categories (id) on delete set null,
@@ -100,20 +106,29 @@ alter table public.expenses
 create table if not exists public.expense_splits (
   id           uuid primary key default gen_random_uuid(),
   expense_id   uuid not null references public.expenses (id) on delete cascade,
-  user_id      uuid not null references auth.users (id),
+  user_id      uuid not null,  -- a person, as for expenses.paid_by
   share_amount numeric not null
 );
 
 create table if not exists public.payments (
   id          uuid primary key default gen_random_uuid(),
   group_id    uuid not null references public.groups (id) on delete cascade,
-  paid_by     uuid not null references auth.users (id),
-  paid_to     uuid not null references auth.users (id),
+  paid_by     uuid not null,  -- a person, as for expenses.paid_by
+  paid_to     uuid not null,
   amount      numeric not null,
   note        text,
   created_by  uuid not null references auth.users (id),
   created_at  timestamptz not null default now()
 );
+
+-- The "person" columns above used to be foreign keys to auth.users. A
+-- placeholder has no auth user, so those constraints are dropped on existing
+-- databases (no-op on fresh installs, which never create them). `created_by`
+-- and `activity_log.actor_id` are always real accounts and keep theirs.
+alter table public.expenses       drop constraint if exists expenses_paid_by_fkey;
+alter table public.expense_splits drop constraint if exists expense_splits_user_id_fkey;
+alter table public.payments       drop constraint if exists payments_paid_by_fkey;
+alter table public.payments       drop constraint if exists payments_paid_to_fkey;
 
 -- Append-only history of who added, changed or removed what in a group.
 -- The client writes one row alongside each change; there are no UPDATE or
@@ -418,7 +433,8 @@ grant execute on function public.join_group_by_invite(text, text) to authenticat
 -- Needed as SECURITY DEFINER because the last-remaining member of a group
 -- may not be its creator, so the groups_delete_creator RLS policy would
 -- block them from cleaning up the orphan group. This function deletes the
--- caller's membership, then drops the group iff no members remain.
+-- caller's membership, then drops the group iff no members with accounts
+-- remain — placeholders alone can't open a group, so they don't keep it.
 -- ----------------------------------------------------------------------------
 
 create or replace function public.leave_group(target_group_id uuid)
@@ -444,7 +460,8 @@ begin
 
   select count(*) into remaining
   from public.group_members
-  where group_id = target_group_id;
+  where group_id = target_group_id
+    and user_id is not null;
 
   if remaining = 0 then
     delete from public.groups where id = target_group_id;
@@ -460,7 +477,8 @@ grant execute on function public.leave_group(uuid) to authenticated;
 -- The group_members UPDATE policy only permits a row owner to update their
 -- own row, so the creator cannot write a partner's split_percentage from the
 -- client. This SECURITY DEFINER function lets the creator set both members'
--- percentages atomically. For 'equal' mode, all members' split_percentage are
+-- percentages atomically. Members are addressed by person id: the auth user
+-- id, or for a placeholder its group_members.id. For 'equal' mode, all members' split_percentage are
 -- cleared.
 -- ----------------------------------------------------------------------------
 
@@ -516,11 +534,13 @@ begin
 
     update public.group_members
        set split_percentage = pct_a
-     where group_id = target_group_id and user_id = member_a_user_id;
+     where group_id = target_group_id
+       and coalesce(user_id, id) = member_a_user_id;
 
     update public.group_members
        set split_percentage = pct_b
-     where group_id = target_group_id and user_id = member_b_user_id;
+     where group_id = target_group_id
+       and coalesce(user_id, id) = member_b_user_id;
   else
     update public.groups
        set split_mode = 'equal'
@@ -538,3 +558,242 @@ $$;
 
 revoke all on function public.set_group_split_mode(uuid, text, uuid, numeric, uuid, numeric) from public;
 grant execute on function public.set_group_split_mode(uuid, text, uuid, numeric, uuid, numeric) to authenticated;
+
+-- ----------------------------------------------------------------------------
+-- Members without accounts ("placeholders").
+--
+-- A placeholder is a group_members row whose user_id is null: a name the
+-- group can already put on expenses before that person signs up. Wherever a
+-- person is referenced — expenses.paid_by, expense_splits.user_id,
+-- payments.paid_by / paid_to, and the keys of
+-- expense_categories.split_weights — a placeholder is identified by its
+-- group_members.id in place of an auth user id.
+--
+-- RLS gives clients no way to write a row with a null user_id, so everything
+-- here goes through SECURITY DEFINER functions:
+--   add_placeholder_member      any member adds a name
+--   remove_placeholder_member   any member removes one that isn't in use
+--   preview_invite              what someone holding an invite code sees
+--   claim_placeholder_member    join the group by taking over a placeholder
+-- ----------------------------------------------------------------------------
+
+create or replace function public.add_placeholder_member(
+  target_group_id uuid,
+  member_name text
+)
+returns public.group_members
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  clean_name text := nullif(trim(member_name), '');
+  new_member public.group_members;
+begin
+  if auth.uid() is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  if not public.is_group_member(target_group_id) then
+    raise exception 'not a member of this group' using errcode = '42501';
+  end if;
+  if clean_name is null then
+    raise exception 'A name is required.' using errcode = '22023';
+  end if;
+  if length(clean_name) > 60 then
+    raise exception 'That name is too long.' using errcode = '22023';
+  end if;
+
+  insert into public.group_members (group_id, user_id, display_name)
+  values (target_group_id, null, clean_name)
+  returning * into new_member;
+
+  return new_member;
+end;
+$$;
+
+revoke all on function public.add_placeholder_member(uuid, text) from public;
+grant execute on function public.add_placeholder_member(uuid, text) to authenticated;
+
+-- Only a placeholder nothing refers to can be removed; otherwise expenses
+-- would be left pointing at nobody and balances would stop adding up.
+create or replace function public.remove_placeholder_member(member_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  target public.group_members;
+begin
+  if auth.uid() is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+
+  select * into target
+  from public.group_members
+  where id = member_id and user_id is null;
+  if not found then
+    raise exception 'That person is no longer a placeholder.' using errcode = 'P0002';
+  end if;
+  if not public.is_group_member(target.group_id) then
+    raise exception 'not a member of this group' using errcode = '42501';
+  end if;
+
+  if exists (
+       select 1 from public.expenses
+       where group_id = target.group_id and paid_by = member_id
+     )
+     or exists (
+       select 1
+       from public.expense_splits s
+       join public.expenses e on e.id = s.expense_id
+       where e.group_id = target.group_id and s.user_id = member_id
+     )
+     or exists (
+       select 1 from public.payments
+       where group_id = target.group_id
+         and (paid_by = member_id or paid_to = member_id)
+     )
+  then
+    raise exception 'They''re on existing expenses or payments, so they can''t be removed.'
+      using errcode = 'P0001';
+  end if;
+
+  update public.expense_categories
+     set split_weights = split_weights - member_id::text
+   where group_id = target.group_id
+     and split_weights ? member_id::text;
+
+  delete from public.group_members where id = member_id;
+end;
+$$;
+
+revoke all on function public.remove_placeholder_member(uuid) from public;
+grant execute on function public.remove_placeholder_member(uuid) to authenticated;
+
+-- What the join screen shows before joining: the group's name and any
+-- placeholders the newcomer might be. Anyone holding the code could join and
+-- read all of this anyway, so it exposes nothing new.
+create or replace function public.preview_invite(invite text)
+returns jsonb
+language plpgsql
+security definer
+stable
+set search_path = public, pg_temp
+as $$
+declare
+  target_group public.groups;
+begin
+  if auth.uid() is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+
+  select * into target_group from public.groups where invite_code = invite;
+  if not found then
+    raise exception 'invalid invite code' using errcode = 'P0002';
+  end if;
+
+  return jsonb_build_object(
+    'group_name', target_group.name,
+    'already_member', public.is_group_member(target_group.id),
+    'placeholders', coalesce(
+      (
+        select jsonb_agg(
+                 jsonb_build_object('id', m.id, 'display_name', m.display_name)
+                 order by m.joined_at, m.id
+               )
+        from public.group_members m
+        where m.group_id = target_group.id and m.user_id is null
+      ),
+      '[]'::jsonb
+    )
+  );
+end;
+$$;
+
+revoke all on function public.preview_invite(text) from public;
+grant execute on function public.preview_invite(text) to authenticated;
+
+-- Join a group as one of its placeholders. The placeholder's row becomes the
+-- caller's membership, and every reference to the placeholder is repointed at
+-- the caller's account, so their history and balance carry over intact.
+create or replace function public.claim_placeholder_member(
+  invite text,
+  member_id uuid
+)
+returns public.groups
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  target_group public.groups;
+  uid          uuid := auth.uid();
+  locked_id    uuid;
+begin
+  if uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+
+  select * into target_group from public.groups where invite_code = invite;
+  if not found then
+    raise exception 'invalid invite code' using errcode = 'P0002';
+  end if;
+
+  if exists (
+    select 1 from public.group_members
+    where group_id = target_group.id and user_id = uid
+  ) then
+    raise exception 'You''re already a member of this group.' using errcode = 'P0001';
+  end if;
+
+  -- Row lock, so two people can't take over the same placeholder at once.
+  select id into locked_id
+  from public.group_members
+  where id = member_id and group_id = target_group.id and user_id is null
+  for update;
+  if not found then
+    raise exception 'That name has already been taken over or removed.'
+      using errcode = 'P0002';
+  end if;
+
+  update public.group_members set user_id = uid where id = member_id;
+
+  update public.expenses
+     set paid_by = uid
+   where group_id = target_group.id and paid_by = member_id;
+
+  update public.expense_splits s
+     set user_id = uid
+    from public.expenses e
+   where e.id = s.expense_id
+     and e.group_id = target_group.id
+     and s.user_id = member_id;
+
+  update public.payments
+     set paid_by = uid
+   where group_id = target_group.id and paid_by = member_id;
+
+  update public.payments
+     set paid_to = uid
+   where group_id = target_group.id and paid_to = member_id;
+
+  update public.expense_categories
+     set split_weights = (split_weights - member_id::text)
+                         || jsonb_build_object(uid::text, split_weights -> member_id::text)
+   where group_id = target_group.id
+     and split_weights ? member_id::text;
+
+  -- Deleted rows kept in the activity log for Restore still name the
+  -- placeholder; repoint those too so a later restore lands on the account.
+  update public.activity_log
+     set details = replace(details::text, member_id::text, uid::text)::jsonb
+   where group_id = target_group.id
+     and details::text like '%' || member_id::text || '%';
+
+  return target_group;
+end;
+$$;
+
+revoke all on function public.claim_placeholder_member(text, uuid) from public;
+grant execute on function public.claim_placeholder_member(text, uuid) to authenticated;

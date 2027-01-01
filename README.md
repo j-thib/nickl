@@ -11,6 +11,7 @@ A free, installable Splitwise alternative built as a Progressive Web App. Create
 - 🏷️ Categories with per-category default splits and monthly breakdowns
 - 🕘 Activity log of every change, with undo for deletions
 - 🤝 Groups joined by 6-character invite codes
+- 👤 Add people by name before they sign up; they take over their history when they join
 - 🧮 Optimal-ish debt settlement (greedy pairing, integer-cent precision)
 - 📱 Installable PWA — works offline once loaded
 - 🌱 No fees, no ads, no premium tier
@@ -100,6 +101,26 @@ The **Calendar** tab stays month-by-month, and follows the range whenever the
 range is a single calendar month. **Settle** always covers the group's whole
 history — balances for part of a period wouldn't mean anything. The logic is
 in [`src/lib/dateRange.ts`](./src/lib/dateRange.ts).
+
+## Members without accounts
+
+Not everyone has to sign up before a group is useful. In **Group settings →
+Members**, add someone by name and they can be put on expenses and payments
+straight away, with a balance like anyone else.
+
+When that person later joins with the invite code, the join screen lists the
+names the group has been using and asks whether they're one of them. Picking a
+name takes it over: its expenses, payments, category defaults and balance move
+to the new account. Or they can join as someone new.
+
+A name can be removed again from the same list as long as nothing refers to it.
+
+In the database a placeholder is a `group_members` row with a null `user_id`,
+referred to elsewhere by that row's `id`. This is why the "person" columns
+(`paid_by`, `paid_to`, `expense_splits.user_id`) are not foreign keys to
+`auth.users`. Clients can't write such rows directly; adding, removing and
+taking over all go through functions in
+[`supabase/schema.sql`](./supabase/schema.sql).
 
 ## Search and export
 
@@ -204,6 +225,16 @@ Two things to set wherever you deploy:
 
 - **Environment variables**: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` must be set at build time (Vite inlines them into the bundle).
 - **SPA fallback**: serve `dist/index.html` for any unknown path. Vercel and Netlify do this automatically; if you're hosting elsewhere you may need to configure it.
+
+## Testing the database schema
+
+`npm test` also runs [`supabase/schema.test.ts`](./supabase/schema.test.ts),
+which loads `schema.sql` into [PGlite](https://pglite.dev) (Postgres compiled
+to WebAssembly, in memory) and checks it as different signed-in users: that it
+applies on top of the previous schema without losing data, that it's safe to
+re-run, and that the row-level security policies and functions behave. Supabase
+itself is stood in for by a minimal `auth` schema, so this covers the SQL, not
+Supabase's behaviour around it.
 
 ## How the settlement math works
 

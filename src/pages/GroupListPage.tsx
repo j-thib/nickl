@@ -16,6 +16,8 @@ import {
   PlusIcon,
   UsersIcon,
 } from '../components/Icon'
+import { writeActivity } from '../lib/activityLog'
+import type { InvitePreview } from '../lib/members'
 import type { Group } from '../lib/database.types'
 
 type SheetMode = null | 'new' | 'join'
@@ -97,13 +99,16 @@ export default function GroupListPage({ onSelectGroup }: GroupListPageProps) {
     setPendingMembership({ group, action: 'create' })
   }
 
-  function handleJoined(group: Group) {
+  function handleJoined(group: Group, tookOverName = false) {
     setSheet(null)
     setGroups((prev) =>
       prev.some((g) => g.id === group.id) ? prev : [group, ...prev],
     )
     showToast('Joined group')
-    setPendingMembership({ group, action: 'join' })
+    // Someone who took over a name the group already uses has chosen what
+    // to be called; everyone else is asked.
+    if (tookOverName) onSelectGroup(group)
+    else setPendingMembership({ group, action: 'join' })
   }
 
   function finishMembership(group: Group) {
@@ -343,10 +348,13 @@ function JoinGroupSheet({
   onJoined,
 }: {
   onClose: () => void
-  onJoined: (group: Group) => void
+  onJoined: (group: Group, tookOverName?: boolean) => void
 }) {
   const { user } = useAuth()
   const [code, setCode] = useState('')
+  // Set once the code turns out to belong to a group with people added by
+  // name: the second step asks whether the newcomer is one of them.
+  const [preview, setPreview] = useState<InvitePreview | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -358,10 +366,30 @@ function JoinGroupSheet({
     setSubmitting(true)
     setError(null)
 
+    // Look before joining. If this fails — a wrong code, or a database that
+    // predates this function — fall through to a plain join, which reports
+    // a wrong code itself.
+    const { data: previewData } = await supabase.rpc('preview_invite', {
+      invite: trimmed,
+    })
+    const found = previewData as unknown as InvitePreview | null
+    if (found && !found.already_member && found.placeholders.length > 0) {
+      setPreview(found)
+      setSubmitting(false)
+      return
+    }
+
+    await joinAsNewMember()
+  }
+
+  async function joinAsNewMember() {
+    setSubmitting(true)
+    setError(null)
+
     const { data, error: rpcError } = await supabase.rpc(
       'join_group_by_invite',
       {
-        invite: trimmed,
+        invite: code.trim().toUpperCase(),
         member_display_name: user ? getDefaultDisplayName(user) : null,
       },
     )
@@ -374,6 +402,79 @@ function JoinGroupSheet({
 
     setSubmitting(false)
     onJoined(data as Group)
+  }
+
+  /** Joins by taking over a name the group has already been using. */
+  async function joinAs(placeholder: InvitePreview['placeholders'][number]) {
+    setSubmitting(true)
+    setError(null)
+
+    const { data, error: rpcError } = await supabase.rpc(
+      'claim_placeholder_member',
+      { invite: code.trim().toUpperCase(), member_id: placeholder.id },
+    )
+    if (rpcError || !data) {
+      setError(rpcError?.message ?? 'Could not join group')
+      setSubmitting(false)
+      return
+    }
+
+    if (user) {
+      void writeActivity(data.id, user.id, 'member_claimed', placeholder.id, {
+        name: placeholder.display_name,
+      })
+    }
+    setSubmitting(false)
+    onJoined(data as Group, true)
+  }
+
+  if (preview) {
+    return (
+      <Sheet title={`Join ${preview.group_name}`} onClose={onClose}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            This group has already added{' '}
+            {preview.placeholders.length === 1 ? 'someone' : 'some people'} by
+            name. If that’s you, pick your name to take over its expenses and
+            balance.
+          </p>
+
+          <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
+            {preview.placeholders.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => void joinAs(p)}
+                  disabled={submitting}
+                  className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left transition-colors hover:bg-black/[.03] disabled:opacity-60 -outline-offset-2"
+                >
+                  <Avatar name={p.display_name} size={32} />
+                  <span className="flex-1 min-w-0 truncate text-ink">
+                    I’m <b className="font-semibold">{p.display_name}</b>
+                  </span>
+                  <ChevronRightIcon size={18} className="shrink-0 text-muted" />
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {error && (
+            <div role="alert" className="alert-error">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void joinAsNewMember()}
+            disabled={submitting}
+            className="btn btn-secondary w-full"
+          >
+            {submitting ? 'Joining…' : 'I’m someone new'}
+          </button>
+        </div>
+      </Sheet>
+    )
   }
 
   return (

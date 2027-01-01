@@ -19,6 +19,9 @@ export type ActivityAction =
   | 'payment_recorded'
   | 'payment_deleted'
   | 'payment_restored'
+  | 'member_added'
+  | 'member_removed'
+  | 'member_claimed'
 
 /** One edited field, already formatted for display. */
 export type Change = { label: string; from: string; to: string }
@@ -30,6 +33,8 @@ export type ActivityDetails = {
   /** Payments: display names of the two people, as they were at the time. */
   from_name?: string
   to_name?: string
+  /** Member entries: the name of the person without an account. */
+  name?: string
   /** Edits: what changed. */
   changes?: Change[]
   /** Deletions: the removed row, so it can be put back. */
@@ -153,6 +158,9 @@ const VERBS: Record<ActivityAction, string> = {
   payment_recorded: 'recorded',
   payment_deleted: 'deleted',
   payment_restored: 'restored',
+  member_added: 'added',
+  member_removed: 'removed',
+  member_claimed: 'joined as',
 }
 
 /**
@@ -175,6 +183,19 @@ export function describeActivity(
     const who =
       d.from_name && d.to_name ? ` from ${d.from_name} to ${d.to_name}` : ''
     return { actor, verb, subject: `a payment${who}` }
+  }
+  if (entry.action.startsWith('member_')) {
+    const name = d.name ?? 'someone'
+    return {
+      actor,
+      verb,
+      subject:
+        entry.action === 'member_added'
+          ? `${name} to the group`
+          : entry.action === 'member_removed'
+            ? `${name} from the group`
+            : name,
+    }
   }
   return { actor, verb, subject: d.description ?? 'an expense' }
 }

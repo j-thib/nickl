@@ -18,6 +18,8 @@ import {
 } from '../lib/dateRange'
 import type { DateRange } from '../lib/dateRange'
 import { expenseChanges } from '../lib/activity'
+import { writeActivity } from '../lib/activityLog'
+import { toMember } from '../lib/members'
 import type {
   ActivityAction,
   ActivityDetails,
@@ -36,7 +38,6 @@ import type {
   ExpenseCategory,
   Group,
   GroupMember,
-  Json,
   Payment,
 } from '../lib/database.types'
 
@@ -134,7 +135,7 @@ export default function GroupDetailPage({
       return
     }
 
-    setMembers(membersRes.data ?? [])
+    setMembers((membersRes.data ?? []).map(toMember))
     setExpenses((expensesRes.data ?? []) as ExpenseWithSplits[])
     setPayments(paymentsRes.data ?? [])
     // The log is a convenience: if it can't be read, say so on its own tab
@@ -217,35 +218,17 @@ export default function GroupDetailPage({
     return { earliest: lo, latest: hi }
   }, [expenses])
 
-  /**
-   * Adds an entry to the activity log. Best effort by design: the change it
-   * describes has already been saved, so a failure here is logged to the
-   * console and never surfaces as an error on the change itself.
-   */
+  /** Adds an entry to the activity log and to the list on screen. */
   async function recordActivity(
     action: ActivityAction,
     entityId: string,
     details: ActivityDetails,
   ) {
     if (!user) return
-    const { data, error: logError } = await supabase
-      .from('activity_log')
-      .insert({
-        group_id: group.id,
-        actor_id: user.id,
-        action,
-        entity_id: entityId,
-        details: details as unknown as Json,
-      })
-      .select()
-      .single()
-    if (logError || !data) {
-      console.warn('Could not write to the activity log', logError)
-      return
+    const entry = await writeActivity(group.id, user.id, action, entityId, details)
+    if (entry) {
+      setActivity((prev) => [entry, ...prev].slice(0, ACTIVITY_LIMIT))
     }
-    setActivity((prev) =>
-      [data as unknown as ActivityEntry, ...prev].slice(0, ACTIVITY_LIMIT),
-    )
   }
 
   const paymentDetails = (payment: Payment): ActivityDetails => ({

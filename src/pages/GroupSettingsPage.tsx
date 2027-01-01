@@ -6,7 +6,9 @@ import { supabase } from '../lib/supabase'
 import { CenteredSpinner } from '../components/Spinner'
 import SplitSlider from '../components/SplitSlider'
 import Avatar from '../components/Avatar'
-import { ArrowLeftIcon, CopyIcon } from '../components/Icon'
+import { ArrowLeftIcon, CopyIcon, PlusIcon, TrashIcon } from '../components/Icon'
+import { writeActivity } from '../lib/activityLog'
+import { toMember } from '../lib/members'
 import type { Group, GroupMember } from '../lib/database.types'
 
 type Props = {
@@ -47,6 +49,11 @@ export default function GroupSettingsPage({
 
   const [leaving, setLeaving] = useState(false)
 
+  const [newMemberName, setNewMemberName] = useState('')
+  const [addingMember, setAddingMember] = useState(false)
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null)
+  const [memberError, setMemberError] = useState<string | null>(null)
+
   const [editingSplitMode, setEditingSplitMode] = useState(false)
   const [splitModeDraft, setSplitModeDraft] = useState<
     'equal' | 'percentage'
@@ -71,7 +78,7 @@ export default function GroupSettingsPage({
       setLoading(false)
       return
     }
-    setMembers(data ?? [])
+    setMembers((data ?? []).map(toMember))
     setLoading(false)
   }, [group.id])
 
@@ -280,9 +287,63 @@ export default function GroupSettingsPage({
     }
   }
 
+  /** Adds someone by name who doesn't have an account yet. */
+  async function handleAddPlaceholder(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const name = newMemberName.trim()
+    if (!name || !user) return
+    // Two people with the same name would be impossible to tell apart on an
+    // expense.
+    if (
+      members.some((m) => m.display_name.toLowerCase() === name.toLowerCase())
+    ) {
+      setMemberError(`There’s already someone called ${name} in this group.`)
+      return
+    }
+
+    setAddingMember(true)
+    setMemberError(null)
+    const { data, error: rpcError } = await supabase.rpc(
+      'add_placeholder_member',
+      { target_group_id: group.id, member_name: name },
+    )
+    setAddingMember(false)
+    if (rpcError || !data) {
+      setMemberError(rpcError?.message ?? 'Could not add them')
+      return
+    }
+    setMembers((prev) => [...prev, toMember(data)])
+    setNewMemberName('')
+    void writeActivity(group.id, user.id, 'member_added', data.id, { name })
+    showToast(`${name} added`)
+  }
+
+  async function handleRemovePlaceholder(member: GroupMember) {
+    if (!user) return
+    if (!window.confirm(`Remove ${member.display_name} from this group?`)) return
+
+    setRemovingMemberId(member.id)
+    setMemberError(null)
+    const { error: rpcError } = await supabase.rpc('remove_placeholder_member', {
+      member_id: member.id,
+    })
+    setRemovingMemberId(null)
+    if (rpcError) {
+      setMemberError(rpcError.message)
+      return
+    }
+    setMembers((prev) => prev.filter((m) => m.id !== member.id))
+    void writeActivity(group.id, user.id, 'member_removed', member.id, {
+      name: member.display_name,
+    })
+    showToast(`${member.display_name} removed`)
+  }
+
   async function handleLeave() {
+    // People without accounts can't open the group, so they don't keep it
+    // alive once the last account holder has gone.
     const confirmed = window.confirm(
-      members.length <= 1
+      members.filter((m) => !m.is_placeholder).length <= 1
         ? "You're the last member — leaving will delete this group. Continue?"
         : 'Leave this group?',
     )
@@ -669,23 +730,76 @@ export default function GroupSettingsPage({
             )}
 
             {/* Members */}
-            <Section title={`Members (${members.length})`}>
-              <ul className="card rounded-2xl divide-y divide-line">
+            <Section
+              title={`Members (${members.length})`}
+              hint="Someone not on Nickl yet? Add them by name and include them in expenses straight away. When they join with the invite code, they can take over that name along with its expenses and balance."
+            >
+              <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
                 {members.map((m) => (
                   <li
                     key={m.id}
                     className="px-4 py-3 flex items-center gap-3 min-h-[56px]"
                   >
                     <Avatar name={m.display_name} size={32} />
-                    <span className="flex-1 min-w-0 font-medium text-ink truncate">
-                      {m.display_name}
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-medium text-ink truncate">
+                        {m.display_name}
+                      </span>
+                      {m.is_placeholder && (
+                        <span className="block text-xs text-muted">
+                          Hasn’t joined yet
+                        </span>
+                      )}
                     </span>
                     {m.user_id === user?.id && (
                       <span className="text-xs text-muted">You</span>
                     )}
+                    {m.is_placeholder && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemovePlaceholder(m)}
+                        disabled={removingMemberId === m.id}
+                        aria-label={`Remove ${m.display_name}`}
+                        className="-mr-2 w-10 h-10 shrink-0 grid place-items-center rounded-full text-muted hover:text-danger hover:bg-danger/10 disabled:opacity-50 transition"
+                      >
+                        <TrashIcon size={16} />
+                      </button>
+                    )}
                   </li>
                 ))}
+                <li className="p-2.5">
+                  <form onSubmit={handleAddPlaceholder} className="flex gap-2">
+                    <label htmlFor="new-member-name" className="sr-only">
+                      Name of the person to add
+                    </label>
+                    <input
+                      id="new-member-name"
+                      type="text"
+                      maxLength={60}
+                      value={newMemberName}
+                      onChange={(e) => {
+                        setNewMemberName(e.target.value)
+                        setMemberError(null)
+                      }}
+                      placeholder="Add someone by name"
+                      className="field flex-1 min-w-0"
+                    />
+                    <button
+                      type="submit"
+                      disabled={addingMember || !newMemberName.trim()}
+                      className="btn btn-secondary shrink-0"
+                    >
+                      <PlusIcon size={17} />
+                      {addingMember ? 'Adding…' : 'Add'}
+                    </button>
+                  </form>
+                </li>
               </ul>
+              {memberError && (
+                <div role="alert" className="alert-error mt-2">
+                  {memberError}
+                </div>
+              )}
             </Section>
 
             {/* Leave */}

@@ -119,6 +119,25 @@ describe('describeActivity', () => {
     })
   })
 
+  it('describes people being added by name and taking their place', () => {
+    const added = entry({ action: 'member_added', details: { name: 'Alex' } })
+    expect(describeActivity(added, nameById, 'u1')).toEqual({
+      actor: 'Riley',
+      verb: 'added',
+      subject: 'Alex to the group',
+    })
+    const claimed = entry({
+      action: 'member_claimed',
+      actor_id: 'u3',
+      details: { name: 'Alex' },
+    })
+    expect(describeActivity(claimed, nameById, 'u1')).toEqual({
+      actor: 'Alex',
+      verb: 'joined as',
+      subject: 'Alex',
+    })
+  })
+
   it('falls back for actions it does not know', () => {
     expect(describeActivity(entry({ action: 'something_new' }), nameById, 'u1').verb).toBe(
       'changed',
