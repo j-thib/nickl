@@ -134,6 +134,14 @@ export function ChevronLeftIcon(p: IconProps) {
   )
 }
 
+export function ChevronDownIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M6 9l6 6 6-6" />
+    </Svg>
+  )
+}
+
 export function ChevronRightIcon(p: IconProps) {
   return (
     <Svg {...p}>

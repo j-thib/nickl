@@ -10,6 +10,13 @@ import Sidebar from '../components/Sidebar'
 import { ArrowLeftIcon, GearIcon, PlusIcon } from '../components/Icon'
 import { DEFAULT_CATEGORIES, sortCategories } from '../lib/categories'
 import { monthKey, monthRange, todayISO } from '../lib/dates'
+import {
+  inRange,
+  monthRangeOf,
+  presetRange,
+  singleMonth,
+} from '../lib/dateRange'
+import type { DateRange } from '../lib/dateRange'
 import ExpensesTab from './group/ExpensesTab'
 import CalendarTab from './group/CalendarTab'
 import CategoriesTab from './group/CategoriesTab'
@@ -59,7 +66,13 @@ export default function GroupDetailPage({
   const [payments, setPayments] = useState<Payment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [month, setMonth] = useState(() => monthKey(todayISO()))
+  // Two period selections: the calendar works a month at a time, while the
+  // expense list and category breakdown take any date range. They move
+  // together for as long as the range is itself a single month.
+  const [month, setMonthState] = useState(() => monthKey(todayISO()))
+  const [range, setRangeState] = useState<DateRange>(() =>
+    presetRange('this-month'),
+  )
   const [filterCategoryId, setFilterCategoryId] = useState<string | null>(null)
   const [expenseSheet, setExpenseSheet] = useState<ExpenseSheetState>(null)
   const [categorySheet, setCategorySheet] = useState<CategorySheetState>(null)
@@ -159,6 +172,27 @@ export default function GroupDetailPage({
       ? month
       : months[months.length - 1]
 
+  function setMonth(next: string) {
+    setMonthState(next)
+    if (singleMonth(range)) setRangeState(monthRangeOf(next))
+  }
+
+  function setRange(next: DateRange) {
+    setRangeState(next)
+    const asMonth = singleMonth(next)
+    if (asMonth) setMonthState(asMonth)
+  }
+
+  const { earliest, latest } = useMemo(() => {
+    let lo: string | null = null
+    let hi: string | null = null
+    for (const e of expenses) {
+      if (lo === null || e.spent_at < lo) lo = e.spent_at
+      if (hi === null || e.spent_at > hi) hi = e.spent_at
+    }
+    return { earliest: lo, latest: hi }
+  }, [expenses])
+
   function handleExpenseSaved(expense: ExpenseWithSplits) {
     const isEdit = expenseSheet?.mode === 'edit'
     setExpenses((prev) =>
@@ -167,8 +201,11 @@ export default function GroupDetailPage({
         : [expense, ...prev],
     )
     setExpenseSheet(null)
-    // Jump to the month the expense landed in, so it's visible right away.
-    setMonth(monthKey(expense.spent_at))
+    // Make sure the expense is visible right away: the calendar jumps to its
+    // month, and the range follows only if the expense fell outside it.
+    const landed = monthKey(expense.spent_at)
+    setMonthState(landed)
+    if (!inRange(expense.spent_at, range)) setRangeState(monthRangeOf(landed))
     showToast(isEdit ? 'Expense updated' : 'Expense added')
   }
 
@@ -264,9 +301,10 @@ export default function GroupDetailPage({
                 nameById={nameById}
                 memberCount={members.length}
                 currentUserId={user?.id}
-                month={activeMonth}
-                setMonth={setMonth}
-                months={months}
+                range={range}
+                setRange={setRange}
+                earliest={earliest}
+                latest={latest}
                 filterCategoryId={filterCategoryId}
                 setFilterCategoryId={setFilterCategoryId}
                 onOpen={(expense) => setExpenseSheet({ mode: 'edit', expense })}
@@ -289,9 +327,10 @@ export default function GroupDetailPage({
                 categories={categories}
                 group={group}
                 members={members}
-                month={activeMonth}
-                setMonth={setMonth}
-                months={months}
+                range={range}
+                setRange={setRange}
+                earliest={earliest}
+                latest={latest}
                 onEditCategory={(category) =>
                   setCategorySheet({ mode: 'edit', category })
                 }
@@ -347,7 +386,11 @@ export default function GroupDetailPage({
               ? filterCategoryId
               : null
           }
-          defaultDate={defaultDateFor(activeMonth)}
+          defaultDate={
+            tab === 'calendar'
+              ? defaultDateForMonth(activeMonth)
+              : defaultDateForRange(range)
+          }
           onClose={() => setExpenseSheet(null)}
           onSaved={handleExpenseSaved}
           onDeleted={handleExpenseDeleted}
@@ -382,12 +425,23 @@ export default function GroupDetailPage({
 }
 
 /**
- * Date to pre-fill a new expense with: today when the current month is on
- * screen, otherwise the 1st of whichever month is being browsed.
+ * Date to pre-fill a new expense with on the calendar: today when the current
+ * month is on screen, otherwise the 1st of whichever month is being browsed.
  */
-function defaultDateFor(month: string): string {
+function defaultDateForMonth(month: string): string {
   const today = todayISO()
   return monthKey(today) === month ? today : `${month}-01`
+}
+
+/**
+ * Same idea for a date range: today when the range covers it, otherwise the
+ * end of the range nearest to today, so the new expense lands in view.
+ */
+function defaultDateForRange(range: DateRange): string {
+  const today = todayISO()
+  if (inRange(today, range)) return today
+  if (range.to !== null && range.to < today) return range.to
+  return range.from ?? today
 }
 
 /** Phone + tablet top bar. Desktop gets the same controls from the sidebar. */
