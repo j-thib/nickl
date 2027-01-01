@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  describeSplit,
+  distributeByShares,
   distributeCents,
+  inferSplit,
   normalizeWeights,
   resolveDefaultWeights,
-  describeSplit,
 } from './split'
 import type { ExpenseCategory, Group, GroupMember } from './database.types'
 
@@ -162,5 +164,83 @@ describe('describeSplit', () => {
     expect(describeSplit(category('group'), group('equal'), members)).toBe(
       'Split equally',
     )
+  })
+})
+
+describe('distributeByShares', () => {
+  const ids = ['a', 'b', 'c']
+
+  it('splits in proportion to the parts', () => {
+    expect(distributeByShares(10000, ids, { a: 2, b: 1, c: 1 })).toEqual([50, 25, 25])
+  })
+
+  it('always adds up to the total', () => {
+    const shares = distributeByShares(1000, ['a', 'b'], { a: 1, b: 2 })
+    expect(shares).toEqual([3.33, 6.67])
+    const odd = distributeByShares(100, ids, { a: 1, b: 1, c: 1 })
+    expect(odd).toEqual([0.34, 0.33, 0.33])
+    expect(Math.round(odd.reduce((s, x) => s + x, 0) * 100)).toBe(100)
+  })
+
+  it('accepts fractional parts and gives nothing for zero parts', () => {
+    expect(distributeByShares(9000, ids, { a: 1.5, b: 1.5, c: 0 })).toEqual([45, 45, 0])
+  })
+
+  it('treats missing or negative parts as zero', () => {
+    expect(distributeByShares(1000, ids, { a: 1, b: -3 })).toEqual([10, 0, 0])
+  })
+
+  it('gives everyone nothing when there are no shares', () => {
+    expect(distributeByShares(1000, ids, {})).toEqual([0, 0, 0])
+  })
+})
+
+describe('inferSplit', () => {
+  it('prefers tidy percentages', () => {
+    expect(inferSplit(10000, [6000, 4000])).toEqual({ method: 'percent', values: [60, 40] })
+    expect(inferSplit(10000, [5000, 2500, 2500])).toEqual({
+      method: 'percent',
+      values: [50, 25, 25],
+    })
+  })
+
+  it('falls back to a whole-number ratio when percentages would drift', () => {
+    // 33.3% / 66.7% of $10.00 gives 3.33 / 6.67 either way, so percent wins…
+    expect(inferSplit(1000, [333, 667]).method).toBe('percent')
+    // …but on $100.00 it would give 33.30 / 66.70, so only 1 : 2 reproduces it.
+    expect(inferSplit(10000, [3333, 6667])).toEqual({ method: 'shares', values: [1, 2] })
+  })
+
+  it('keeps the literal amounts when nothing simpler reproduces them', () => {
+    expect(inferSplit(10000, [1234, 8766])).toEqual({
+      method: 'exact',
+      values: [12.34, 87.66],
+    })
+  })
+
+  it('whatever it picks reproduces the original amounts exactly', () => {
+    const cases: [number, number[]][] = [
+      [10000, [3334, 3333, 3333]],
+      [2599, [1300, 1299]],
+      [7, [3, 2, 2]],
+      [123456, [100000, 20000, 3456]],
+      [5000, [5000, 0]],
+    ]
+    for (const [total, cents] of cases) {
+      const { method, values } = inferSplit(total, cents)
+      const ids = cents.map((_, i) => String(i))
+      const weights = Object.fromEntries(ids.map((id, i) => [id, values[i]]))
+      const dollars =
+        method === 'exact'
+          ? values
+          : method === 'shares'
+            ? distributeByShares(total, ids, weights)
+            : distributeCents(total, ids, weights)
+      expect(dollars.map((d) => Math.round(d * 100))).toEqual(cents)
+    }
+  })
+
+  it('does not choke on an empty or zero total', () => {
+    expect(inferSplit(0, [0, 0]).method).toBe('exact')
   })
 })
