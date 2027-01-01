@@ -47,7 +47,8 @@ export interface Database {
         Row: {
           id: string
           group_id: string
-          user_id: string
+          /** Null for a placeholder: someone without an account yet. */
+          user_id: string | null
           display_name: string
           joined_at: string
           split_percentage: number | null
@@ -344,6 +345,35 @@ export interface Database {
         Args: { target_group_id: string }
         Returns: void
       }
+      add_placeholder_member: {
+        Args: { target_group_id: string; member_name: string }
+        Returns: {
+          id: string
+          group_id: string
+          user_id: string | null
+          display_name: string
+          joined_at: string
+          split_percentage: number | null
+        }
+      }
+      remove_placeholder_member: {
+        Args: { member_id: string }
+        Returns: void
+      }
+      preview_invite: {
+        Args: { invite: string }
+        Returns: Json
+      }
+      claim_placeholder_member: {
+        Args: { invite: string; member_id: string }
+        Returns: {
+          id: string
+          name: string
+          invite_code: string
+          created_by: string
+          created_at: string
+        }
+      }
       set_group_split_mode: {
         Args: {
           target_group_id: string
@@ -369,7 +399,18 @@ export interface Database {
 }
 
 export type Group = Database['public']['Tables']['groups']['Row']
-export type GroupMember = Database['public']['Tables']['group_members']['Row']
+export type GroupMemberRow =
+  Database['public']['Tables']['group_members']['Row']
+/**
+ * A group member as the app handles one (see `toMember` in lib/members.ts).
+ * `user_id` is the id the person goes by on expenses, splits and payments:
+ * their account id, or for a placeholder — someone added by name who hasn't
+ * signed up yet — the id of this row.
+ */
+export type GroupMember = Omit<GroupMemberRow, 'user_id'> & {
+  user_id: string
+  is_placeholder: boolean
+}
 export type Expense = Database['public']['Tables']['expenses']['Row']
 export type ExpenseCategory =
   Database['public']['Tables']['expense_categories']['Row']
