@@ -43,6 +43,8 @@ src/
                  Categories, Settle) plus the expense/category/payment sheets
 supabase/
   schema.sql     Tables, indexes, RLS policies, RPCs — apply once per project
+scripts/
+  generate-icons.mjs  Rebuilds the PNG app icons in public/ from the logo
 legacy/          The original Python/Streamlit version
 ```
 
