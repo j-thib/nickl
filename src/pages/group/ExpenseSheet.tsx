@@ -318,12 +318,12 @@ export default function ExpenseSheet({
   }
 
   return (
-    <Sheet title={isEdit ? 'Edit Expense' : 'New Expense'} onClose={onClose}>
+    <Sheet title={isEdit ? 'Edit expense' : 'New expense'} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
             htmlFor="exp-description"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Description
           </label>
@@ -336,7 +336,7 @@ export default function ExpenseSheet({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Dinner, groceries, …"
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
@@ -344,7 +344,7 @@ export default function ExpenseSheet({
           <div>
             <label
               htmlFor="exp-amount"
-              className="block text-sm font-medium text-gray-700 mb-1"
+              className="field-label"
             >
               Amount
             </label>
@@ -358,13 +358,13 @@ export default function ExpenseSheet({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className="w-full px-3 py-3 border border-gray-300 rounded-lg font-mono tabular focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+              className="field font-mono tabular"
             />
           </div>
           <div>
             <label
               htmlFor="exp-date"
-              className="block text-sm font-medium text-gray-700 mb-1"
+              className="field-label"
             >
               Date
             </label>
@@ -374,13 +374,13 @@ export default function ExpenseSheet({
               required
               value={spentAt}
               onChange={(e) => setSpentAt(e.target.value)}
-              className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+              className="field"
             />
           </div>
         </div>
 
         <div>
-          <span className="block text-sm font-medium text-gray-700 mb-2">
+          <span className="field-label">
             Category
           </span>
           {categories.length === 0 ? (
@@ -405,10 +405,10 @@ export default function ExpenseSheet({
                           }
                         : undefined
                     }
-                    className={`flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-2xl border-[1.4px] text-[11.5px] font-semibold text-gray-700 transition ${
+                    className={`flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-2xl border-[1.4px] text-[11.5px] font-semibold text-ink/80 transition ${
                       active
                         ? ''
-                        : 'border-gray-200 bg-card hover:border-gray-300'
+                        : 'border-line-strong bg-card hover:border-black/25'
                     }`}
                   >
                     <CategoryDot color={c.color} icon={c.icon} size={32} />
@@ -423,7 +423,7 @@ export default function ExpenseSheet({
         <div>
           <label
             htmlFor="exp-paid-by"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Paid by
           </label>
@@ -431,7 +431,7 @@ export default function ExpenseSheet({
             id="exp-paid-by"
             value={paidBy}
             onChange={(e) => setPaidBy(e.target.value)}
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent bg-card"
+            className="field bg-card"
           >
             {members.map((m) => (
               <option key={m.user_id} value={m.user_id}>
@@ -442,7 +442,7 @@ export default function ExpenseSheet({
         </div>
 
         <div>
-          <span className="block text-sm font-medium text-gray-700 mb-2">
+          <span className="field-label">
             Split between
           </span>
           <div className="flex flex-wrap gap-2">
@@ -456,7 +456,7 @@ export default function ExpenseSheet({
                   className={`px-3 py-2 rounded-full text-sm border transition min-h-[36px] ${
                     active
                       ? 'bg-brand text-white border-brand'
-                      : 'bg-card text-gray-700 border-gray-300 hover:border-gray-400'
+                      : 'bg-card text-ink/80 border-line-strong hover:border-black/25'
                   }`}
                 >
                   {m.display_name}
@@ -467,7 +467,7 @@ export default function ExpenseSheet({
         </div>
 
         {selectedIds.length > 0 && (
-          <div className="bg-card border border-black/[.045] rounded-2xl p-3.5">
+          <div className="card rounded-2xl p-3.5">
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">
                 Split
@@ -550,7 +550,7 @@ export default function ExpenseSheet({
                           aria-label={`${member?.display_name ?? 'Member'} percentage`}
                           value={override[uid] ?? ''}
                           onChange={(e) => setPercent(uid, e.target.value)}
-                          className="w-full pl-2 pr-5 py-1.5 rounded-lg border border-gray-300 bg-app font-mono text-[12.5px] text-right focus:outline-none focus:border-brand"
+                          className="w-full pl-2 pr-5 py-1.5 rounded-lg border border-line-strong bg-app font-mono text-[12.5px] text-right focus:outline-none focus:border-brand"
                         />
                         <span className="absolute right-2 font-mono text-[11px] text-muted pointer-events-none">
                           %
@@ -580,7 +580,7 @@ export default function ExpenseSheet({
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -601,15 +601,15 @@ export default function ExpenseSheet({
           <button
             type="submit"
             disabled={submitting || deleting}
-            className="flex-1 py-3 bg-brand text-white font-medium rounded-full hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+            className="btn btn-primary flex-1"
           >
             {submitting
               ? isEdit
                 ? 'Saving…'
                 : 'Adding…'
               : isEdit
-                ? 'Save Changes'
-                : 'Add Expense'}
+                ? 'Save changes'
+                : 'Add expense'}
           </button>
         </div>
       </form>

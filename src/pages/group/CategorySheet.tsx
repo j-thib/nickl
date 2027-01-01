@@ -168,7 +168,7 @@ export default function CategorySheet({
   }
 
   return (
-    <Sheet title={isEdit ? 'Edit Category' : 'New Category'} onClose={onClose}>
+    <Sheet title={isEdit ? 'Edit category' : 'New category'} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div
           className="flex items-center gap-3 p-4 rounded-2xl"
@@ -186,7 +186,7 @@ export default function CategorySheet({
         <div>
           <label
             htmlFor="cat-name"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Name
           </label>
@@ -199,12 +199,12 @@ export default function CategorySheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Household"
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
         <div>
-          <span className="block text-sm font-medium text-gray-700 mb-2">
+          <span className="field-label">
             Colour
           </span>
           <div className="flex flex-wrap gap-2">
@@ -227,7 +227,7 @@ export default function CategorySheet({
         </div>
 
         <div>
-          <span className="block text-sm font-medium text-gray-700 mb-2">
+          <span className="field-label">
             Icon
           </span>
           <div className="flex flex-wrap gap-2">
@@ -242,7 +242,7 @@ export default function CategorySheet({
                   aria-pressed={active}
                   style={active ? { borderColor: color, color } : undefined}
                   className={`w-10 h-10 rounded-xl grid place-items-center border-[1.4px] bg-card transition ${
-                    active ? '' : 'border-gray-200 text-muted hover:border-gray-300'
+                    active ? '' : 'border-line-strong text-muted hover:border-black/25'
                   }`}
                 >
                   <CategoryGlyph name={g} size={20} />
@@ -252,8 +252,8 @@ export default function CategorySheet({
           </div>
         </div>
 
-        <div className="bg-card border border-black/[.045] rounded-2xl p-3.5">
-          <span className="block text-sm font-medium text-gray-700 mb-1">
+        <div className="card rounded-2xl p-3.5">
+          <span className="field-label">
             Default split for this category
           </span>
           <p className="text-[11.5px] text-muted leading-relaxed mb-2.5">
@@ -311,7 +311,7 @@ export default function CategorySheet({
                       aria-label={`${m.display_name} percentage`}
                       value={weights[m.user_id] ?? ''}
                       onChange={(e) => setPercent(m.user_id, e.target.value)}
-                      className="w-full pl-2 pr-5 py-1.5 rounded-lg border border-gray-300 bg-app font-mono text-[12.5px] text-right focus:outline-none focus:border-brand"
+                      className="w-full pl-2 pr-5 py-1.5 rounded-lg border border-line-strong bg-app font-mono text-[12.5px] text-right focus:outline-none focus:border-brand"
                     />
                     <span className="absolute right-2 font-mono text-[11px] text-muted pointer-events-none">
                       %
@@ -344,7 +344,7 @@ export default function CategorySheet({
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -365,13 +365,13 @@ export default function CategorySheet({
           <button
             type="submit"
             disabled={submitting || deleting || !name.trim() || !weightsValid}
-            className="flex-1 py-3 bg-brand text-white font-medium rounded-full hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+            className="btn btn-primary flex-1"
           >
             {submitting
               ? 'Saving…'
               : isEdit
                 ? 'Save Category'
-                : 'Create Category'}
+                : 'Create category'}
           </button>
         </div>
 

@@ -11,7 +11,7 @@ export default function EmptyState({ icon: Icon, title, body }: Props) {
         <Icon size={26} />
       </span>
       <p className="text-[15px] font-semibold text-ink mb-0.5">{title}</p>
-      {body && <p className="text-sm">{body}</p>}
+      {body && <p className="text-sm max-w-[32ch] mx-auto">{body}</p>}
     </div>
   )
 }

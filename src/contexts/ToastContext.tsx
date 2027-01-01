@@ -31,17 +31,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ show }}>
       {children}
+      {/* Sits clear of the bottom nav and FAB on phones; drops to the corner
+          of the page on desktop where neither exists. */}
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"
+        className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] lg:bottom-8 z-[60] flex justify-center px-4 pointer-events-none"
       >
         {toast && (
           <div
             key={toast.id}
-            className="bg-gray-900 text-white text-sm px-4 py-2.5 rounded-full shadow-lg"
+            className="max-w-full bg-ink text-card text-sm font-medium px-4 py-2.5 rounded-full shadow-raised animate-pop-in"
           >
-            {toast.message}
+            <span className="truncate">{toast.message}</span>
           </div>
         )}
       </div>

@@ -8,6 +8,14 @@ import Sheet from '../components/Sheet'
 import { CenteredSpinner } from '../components/Spinner'
 import { NicklWordmark } from '../components/Wordmark'
 import InstallBanner from '../components/InstallBanner'
+import Avatar from '../components/Avatar'
+import EmptyState from '../components/EmptyState'
+import {
+  ChevronRightIcon,
+  KeyIcon,
+  PlusIcon,
+  UsersIcon,
+} from '../components/Icon'
 import type { Group } from '../lib/database.types'
 
 type SheetMode = null | 'new' | 'join'
@@ -33,6 +41,8 @@ function getDefaultDisplayName(user: User): string {
   const at = email.indexOf('@')
   return at > 0 ? email.slice(0, at) : email
 }
+
+const COLUMN = 'max-w-[480px] sm:max-w-[720px] lg:max-w-[1040px] mx-auto'
 
 type GroupListPageProps = {
   onSelectGroup: (group: Group) => void
@@ -102,41 +112,53 @@ export default function GroupListPage({ onSelectGroup }: GroupListPageProps) {
   }
 
   return (
-    <main className="min-h-screen bg-app">
-      <header className="px-4 pt-6 pb-4 max-w-[480px] mx-auto flex items-center justify-between">
-        <NicklWordmark size={28} />
-        <button
-          type="button"
-          onClick={() => signOut()}
-          className="text-sm text-muted hover:text-ink px-2 py-2 min-h-[44px]"
-        >
-          Sign out
-        </button>
+    <main className="min-h-screen bg-app pb-16">
+      <header className="sticky top-0 z-10 bg-app/85 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+        <div className={`${COLUMN} px-4 sm:px-6 py-3 flex items-center justify-between`}>
+          <NicklWordmark size={26} />
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="text-sm font-medium text-muted hover:text-ink hover:bg-black/5 rounded-full px-3.5 min-h-[44px] transition"
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
-      <div className="px-4 max-w-[480px] mx-auto">
-        <div className="flex gap-2 mb-6">
-          <button
-            type="button"
-            onClick={() => setSheet('new')}
-            className="flex-1 py-3 bg-brand text-white font-medium rounded-xl hover:bg-brand-dark transition min-h-[44px]"
-          >
-            New Group
-          </button>
-          <button
-            type="button"
-            onClick={() => setSheet('join')}
-            className="flex-1 py-3 bg-card border border-gray-200 text-brand font-medium rounded-xl hover:bg-gray-50 transition min-h-[44px]"
-          >
-            Join Group
-          </button>
+      <div className={`${COLUMN} px-4 sm:px-6 pt-4 sm:pt-8`}>
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+          <div>
+            <h1 className="font-display text-[32px] sm:text-[38px] leading-none tracking-[-0.01em] text-ink">
+              Your groups
+            </h1>
+            {!loading && groups.length > 0 && (
+              <p className="mt-2 text-sm text-muted">
+                {groups.length} group{groups.length === 1 ? '' : 's'} · pick one
+                to see who owes what.
+              </p>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setSheet('new')}
+              className="btn btn-primary flex-1 sm:flex-none"
+            >
+              <PlusIcon size={18} strokeWidth={2.2} /> New group
+            </button>
+            <button
+              type="button"
+              onClick={() => setSheet('join')}
+              className="btn btn-secondary flex-1 sm:flex-none"
+            >
+              <KeyIcon size={17} /> Join group
+            </button>
+          </div>
         </div>
 
         {error && (
-          <div
-            role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4"
-          >
+          <div role="alert" className="alert-error mb-4">
             {error}
           </div>
         )}
@@ -144,23 +166,42 @@ export default function GroupListPage({ onSelectGroup }: GroupListPageProps) {
         {loading ? (
           <CenteredSpinner label="Loading groups" />
         ) : groups.length === 0 ? (
-          <EmptyGroups />
+          <div className="card rounded-3xl">
+            <EmptyState
+              icon={UsersIcon}
+              title="No groups yet"
+              body="Start one, or join an existing group with an invite code."
+            />
+          </div>
         ) : (
-          <ul className="space-y-3">
-            {groups.map((group) => (
-              <li key={group.id}>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {groups.map((group, i) => (
+              <li
+                key={group.id}
+                className="animate-rise-in"
+                style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
+              >
                 <button
                   type="button"
                   onClick={() => onSelectGroup(group)}
-                  className="w-full text-left bg-card rounded-xl border border-gray-100 shadow-sm p-4 hover:border-brand/40 transition min-h-[64px]"
+                  className="group w-full h-full flex items-center gap-3.5 text-left card rounded-2xl p-4 transition hover:shadow-raised hover:-translate-y-px hover:border-black/10 active:translate-y-0"
                 >
-                  <div className="font-medium text-ink">{group.name}</div>
-                  <div className="mt-1 text-xs text-muted">
-                    Invite code:{' '}
-                    <span className="font-mono tabular tracking-wider text-ink">
-                      {group.invite_code}
+                  <Avatar name={group.name} size={46} tile />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15.5px] font-semibold text-ink truncate">
+                      {group.name}
                     </span>
-                  </div>
+                    <span className="mt-0.5 block text-xs text-muted">
+                      Invite code{' '}
+                      <span className="font-mono tabular tracking-wider text-ink/80">
+                        {group.invite_code}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRightIcon
+                    size={18}
+                    className="shrink-0 text-muted/70 transition group-hover:text-ink group-hover:translate-x-0.5"
+                  />
                 </button>
               </li>
             ))}
@@ -192,35 +233,6 @@ export default function GroupListPage({ onSelectGroup }: GroupListPageProps) {
 
       <InstallBanner />
     </main>
-  )
-}
-
-function EmptyGroups() {
-  return (
-    <div className="text-center text-muted py-12 px-4">
-      <div className="mx-auto mb-3 w-14 h-14 rounded-full bg-brand/10 flex items-center justify-center text-brand">
-        <svg
-          width="28"
-          height="28"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-      </div>
-      <p className="text-base text-ink mb-1">No groups yet</p>
-      <p className="text-sm">
-        Start one, or join an existing group with an invite code.
-      </p>
-    </div>
   )
 }
 
@@ -283,12 +295,12 @@ function NewGroupSheet({
   }
 
   return (
-    <Sheet title="New Group" onClose={onClose}>
+    <Sheet title="New group" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
             htmlFor="group-name"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Group name
           </label>
@@ -301,14 +313,14 @@ function NewGroupSheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Roomies, Tahoe trip, …"
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -317,7 +329,7 @@ function NewGroupSheet({
         <button
           type="submit"
           disabled={submitting || !name.trim()}
-          className="w-full py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
           {submitting ? 'Creating…' : 'Create group'}
         </button>
@@ -365,12 +377,12 @@ function JoinGroupSheet({
   }
 
   return (
-    <Sheet title="Join Group" onClose={onClose}>
+    <Sheet title="Join a group" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
             htmlFor="invite-code"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Invite code
           </label>
@@ -386,14 +398,14 @@ function JoinGroupSheet({
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             placeholder="ABCD23"
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg font-mono tracking-widest text-center uppercase focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field font-mono tracking-widest text-center uppercase"
           />
         </div>
 
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -402,7 +414,7 @@ function JoinGroupSheet({
         <button
           type="submit"
           disabled={submitting || !code.trim()}
-          className="w-full py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
           {submitting ? 'Joining…' : 'Join group'}
         </button>
@@ -464,7 +476,7 @@ function DisplayNameSheet({
         <div>
           <label
             htmlFor="display-name"
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="field-label"
           >
             Your name
           </label>
@@ -476,14 +488,14 @@ function DisplayNameSheet({
             maxLength={80}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            className="field"
           />
         </div>
 
         {error && (
           <div
             role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+            className="alert-error"
           >
             {error}
           </div>
@@ -492,7 +504,7 @@ function DisplayNameSheet({
         <button
           type="submit"
           disabled={submitting || !name.trim()}
-          className="w-full py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed transition min-h-[44px]"
+          className="btn btn-primary w-full"
         >
           {submitting ? 'Saving…' : buttonLabel}
         </button>

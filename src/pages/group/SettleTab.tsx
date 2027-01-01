@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import EmptyState from '../../components/EmptyState'
-import { ArrowRightIcon, CheckIcon } from '../../components/Icon'
+import Avatar from '../../components/Avatar'
+import SectionHead from '../../components/SectionHead'
+import { ArrowRightIcon, CheckIcon, TrashIcon } from '../../components/Icon'
 import { greedyPairing } from '../../lib/settlement'
 import { formatUSD } from '../../lib/money'
 import type { GroupMember, Payment } from '../../lib/database.types'
@@ -59,192 +61,205 @@ export default function SettleTab({
   const magnitudeTotal =
     members.reduce((s, m) => s + Math.abs(balanceCents[m.user_id] ?? 0), 0) || 1
 
+  const settled = yourCents === 0
+  const anyDeletable = payments.some((p) => p.created_by === currentUserId)
+
   return (
-    <div className="pt-3">
-      <div className="flex flex-col bg-card border border-black/[.045] rounded-[18px] p-4">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-          {yourCents >= 0 ? "You're owed" : 'You owe'}
-        </span>
-        <span
-          className={`font-mono tabular text-[32px] font-semibold leading-tight tracking-tight mt-0.5 mb-3.5 ${
-            yourCents >= 0 ? 'text-brand' : 'text-accent'
-          }`}
-        >
-          {formatUSD(Math.abs(yourCents) / 100)}
-        </span>
-        <div className="flex gap-1 h-[7px]" aria-hidden="true">
+    <div className="pt-3 lg:pt-0 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+      <div className="min-w-0">
+        <div className="card rounded-3xl flex flex-col p-5">
+          <span className="eyebrow">
+            {settled
+              ? "You're all settled"
+              : yourCents > 0
+                ? "You're owed"
+                : 'You owe'}
+          </span>
+          <span
+            className={`font-mono tabular text-[34px] font-semibold leading-tight tracking-tight mt-0.5 mb-4 ${
+              settled
+                ? 'text-ink'
+                : yourCents > 0
+                  ? 'text-brand'
+                  : 'text-accent-dark'
+            }`}
+          >
+            {formatUSD(Math.abs(yourCents) / 100)}
+          </span>
+          <div className="flex gap-1 h-2" aria-hidden="true">
+            {members.map((m) => {
+              const cents = balanceCents[m.user_id] ?? 0
+              return (
+                <span
+                  key={m.user_id}
+                  className={`rounded-full min-w-[6px] ${
+                    cents >= 0 ? 'bg-brand' : 'bg-accent'
+                  }`}
+                  style={{ flex: Math.abs(cents) / magnitudeTotal }}
+                />
+              )
+            })}
+          </div>
+          <div className="mt-2.5 flex gap-4 text-[11.5px] text-muted">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-brand" /> Owed
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-accent" /> Owes
+            </span>
+            <span className="ml-auto">
+              Group spend{' '}
+              <span className="font-mono tabular font-semibold text-ink/75">
+                {formatUSD(totalSpent)}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        <SectionHead label="Balances" />
+        <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
           {members.map((m) => {
             const cents = balanceCents[m.user_id] ?? 0
+            const state = cents > 0 ? 'is owed' : cents < 0 ? 'owes' : 'settled'
+            const color =
+              cents > 0
+                ? 'text-brand'
+                : cents < 0
+                  ? 'text-accent-dark'
+                  : 'text-muted'
             return (
-              <span
+              <li
                 key={m.user_id}
-                className={`rounded min-w-[6px] ${
-                  cents >= 0 ? 'bg-brand' : 'bg-accent'
-                }`}
-                style={{ flex: Math.abs(cents) / magnitudeTotal }}
-              />
+                className="flex items-center gap-3 px-3.5 py-3 min-h-[56px]"
+              >
+                <Avatar name={m.display_name} size={34} />
+                <span className="flex-1 min-w-0 text-[14.5px] font-semibold text-ink truncate">
+                  {m.display_name}
+                  {m.user_id === currentUserId && (
+                    <span className="ml-1.5 font-normal text-muted">(you)</span>
+                  )}
+                </span>
+                <span className={`text-[13px] shrink-0 ${color}`}>
+                  {state === 'settled' ? (
+                    'settled'
+                  ) : (
+                    <>
+                      {state}{' '}
+                      <b className="font-mono tabular font-semibold">
+                        {formatUSD(Math.abs(cents) / 100)}
+                      </b>
+                    </>
+                  )}
+                </span>
+              </li>
             )
           })}
-        </div>
+        </ul>
       </div>
 
-      <SectionHead label="Balances" trailing={formatUSD(totalSpent)} />
-      <ul className="flex flex-col gap-2">
-        {members.map((m) => {
-          const cents = balanceCents[m.user_id] ?? 0
-          const state = cents > 0 ? 'is owed' : cents < 0 ? 'owes' : 'settled'
-          const color =
-            cents > 0 ? 'text-brand' : cents < 0 ? 'text-accent' : 'text-muted'
-          return (
-            <li
-              key={m.user_id}
-              className="flex items-center gap-3 px-3 py-3 bg-card border border-black/[.045] rounded-2xl min-h-[48px]"
-            >
-              <Avatar name={m.display_name} size={34} />
-              <span className="flex-1 min-w-0 text-[14.5px] font-semibold text-ink truncate">
-                {m.display_name}
-              </span>
-              <span className={`text-[12.5px] shrink-0 ${color}`}>
-                {state === 'settled' ? (
-                  'settled'
-                ) : (
-                  <>
-                    {state}{' '}
-                    <b className="font-mono tabular font-semibold">
-                      {formatUSD(Math.abs(cents) / 100)}
-                    </b>
-                  </>
-                )}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-
-      <SectionHead
-        label="Transfers"
-        trailing={`${transfers.length} to settle`}
-      />
-      {transfers.length === 0 ? (
-        <EmptyState
-          icon={CheckIcon}
-          title="Everyone's settled"
-          body="No transfers needed."
+      <div className="min-w-0">
+        <SectionHead
+          label="Suggested transfers"
+          trailing={`${transfers.length} to settle`}
+          className="pt-6 lg:pt-1"
         />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {transfers.map((t, i) => (
-            <li
-              key={i}
-              className="flex items-center gap-2.5 px-3 py-3 bg-card border border-black/[.045] rounded-2xl text-muted"
-            >
-              <Avatar name={nameById[t.from] ?? '?'} size={30} />
-              <span className="text-[13.5px] font-semibold text-ink truncate">
-                {nameById[t.from] ?? t.from}
-              </span>
-              <ArrowRightIcon size={16} />
-              <Avatar name={nameById[t.to] ?? '?'} size={30} />
-              <span className="text-[13.5px] font-semibold text-ink truncate">
-                {nameById[t.to] ?? t.to}
-              </span>
-              <span className="ml-auto shrink-0 font-mono tabular text-[13.5px] font-semibold text-ink">
-                {formatUSD(t.amount)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <button
-        type="button"
-        onClick={onRecordPayment}
-        className="w-full mt-4 py-3.5 rounded-full bg-brand text-white text-[14.5px] font-semibold hover:bg-brand-dark transition min-h-[44px]"
-      >
-        Record a payment
-      </button>
-
-      <SectionHead label="Payments" trailing={`${payments.length} logged`} />
-      {payments.length === 0 ? (
-        <p className="px-1 text-sm text-muted">
-          Payments you record show up here and are folded into the balances
-          above.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {payments.map((p) => (
-            <li
-              key={p.id}
-              className="flex items-start gap-3 px-3 py-3 bg-card border border-black/[.045] rounded-2xl"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="text-sm text-ink truncate">
-                  <span className="font-semibold">
-                    {nameById[p.paid_by] ?? 'Unknown'}
+        {transfers.length === 0 ? (
+          <div className="card rounded-2xl">
+            <EmptyState
+              icon={CheckIcon}
+              title="Everyone's settled"
+              body="No transfers needed."
+            />
+          </div>
+        ) : (
+          <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
+            {transfers.map((t, i) => (
+              <li
+                key={i}
+                className="flex items-center gap-2.5 px-3.5 py-3 text-muted min-h-[56px]"
+              >
+                <span className="flex-1 min-w-0 flex items-center gap-2">
+                  <Avatar name={nameById[t.from] ?? '?'} size={28} />
+                  <span className="min-w-0 text-[13.5px] font-semibold text-ink truncate">
+                    {nameById[t.from] ?? t.from}
                   </span>
-                  <span className="text-muted"> paid </span>
-                  <span className="font-semibold">
-                    {nameById[p.paid_to] ?? 'Unknown'}
+                  <ArrowRightIcon size={15} className="shrink-0" />
+                  <Avatar name={nameById[t.to] ?? '?'} size={28} />
+                  <span className="min-w-0 text-[13.5px] font-semibold text-ink truncate">
+                    {nameById[t.to] ?? t.to}
                   </span>
-                </div>
-                {p.note?.trim() && (
-                  <div className="mt-0.5 text-[11.5px] text-muted truncate">
-                    {p.note}
+                </span>
+                <span className="shrink-0 font-mono tabular text-[14px] font-semibold text-ink">
+                  {formatUSD(t.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <button
+          type="button"
+          onClick={onRecordPayment}
+          className="btn btn-primary w-full mt-4 !min-h-[48px]"
+        >
+          Record a payment
+        </button>
+
+        <SectionHead label="Payments" trailing={`${payments.length} logged`} />
+        {payments.length === 0 ? (
+          <p className="px-1 text-sm text-muted">
+            Payments you record show up here and are folded into the balances.
+          </p>
+        ) : (
+          <ul className="card rounded-2xl divide-y divide-line overflow-hidden">
+            {payments.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-3.5 py-3">
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-ink truncate">
+                    <span className="font-semibold">
+                      {nameById[p.paid_by] ?? 'Unknown'}
+                    </span>
+                    <span className="text-muted"> paid </span>
+                    <span className="font-semibold">
+                      {nameById[p.paid_to] ?? 'Unknown'}
+                    </span>
                   </div>
-                )}
-              </div>
-              <div className="text-right shrink-0">
-                <div className="font-mono tabular text-sm font-semibold text-ink">
+                  <div className="mt-0.5 text-[11.5px] text-muted truncate">
+                    {formatTimestamp(p.created_at)}
+                    {p.note?.trim() ? ` · ${p.note}` : ''}
+                  </div>
+                </div>
+                <div className="font-mono tabular text-sm font-semibold text-ink shrink-0">
                   {formatUSD(Number(p.amount))}
                 </div>
-                {p.created_by === currentUserId && (
+                {p.created_by === currentUserId ? (
                   <button
                     type="button"
                     onClick={() => onDeletePayment(p.id)}
-                    className="mt-0.5 text-[11px] text-accent-dark hover:underline px-1 py-1"
+                    aria-label="Delete payment"
+                    className="-mr-1.5 w-10 h-10 shrink-0 grid place-items-center rounded-full text-muted hover:text-danger hover:bg-danger/10 transition"
                   >
-                    Delete
+                    <TrashIcon size={16} />
                   </button>
+                ) : (
+                  // Keeps the amounts in one column when only some rows can
+                  // be deleted.
+                  anyDeletable && <span className="-mr-1.5 w-10 shrink-0" />
                 )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
 
-function SectionHead({
-  label,
-  trailing,
-}: {
-  label: string
-  trailing?: string
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 px-1 pt-6 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-      <span>{label}</span>
-      {trailing && <span>{trailing}</span>}
-    </div>
-  )
-}
-
-/** Initials bubble — two letters, derived from the display name. */
-function Avatar({ name, size }: { name: string; size: number }) {
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0] ?? '')
-    .join('')
-    .toUpperCase()
-  return (
-    <span
-      className="shrink-0 grid place-items-center rounded-full bg-ink text-card font-bold"
-      style={{ width: size, height: size, fontSize: size * 0.36 }}
-      aria-hidden="true"
-    >
-      {initials || '?'}
-    </span>
-  )
+/** `2026-11-03T10:00:00Z` -> `Nov 3, 2026`, in the viewer's own timezone. */
+function formatTimestamp(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 }

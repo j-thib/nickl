@@ -4,8 +4,10 @@ import { useToast } from '../contexts/ToastContext'
 import { supabase } from '../lib/supabase'
 import { CenteredSpinner } from '../components/Spinner'
 import BottomNav from '../components/BottomNav'
-import type { TabKey } from '../components/BottomNav'
-import { PlusIcon } from '../components/Icon'
+import { TABS } from '../components/tabs'
+import type { TabKey } from '../components/tabs'
+import Sidebar from '../components/Sidebar'
+import { ArrowLeftIcon, GearIcon, PlusIcon } from '../components/Icon'
 import { DEFAULT_CATEGORIES, sortCategories } from '../lib/categories'
 import { monthKey, monthRange, todayISO } from '../lib/dates'
 import ExpensesTab from './group/ExpensesTab'
@@ -32,6 +34,10 @@ type CategorySheetState =
   | { mode: 'new' }
   | { mode: 'edit'; category: ExpenseCategory }
   | null
+
+// Content column: phone width, a little wider on tablets, full dashboard
+// width once the sidebar is showing.
+const COLUMN = 'max-w-[480px] sm:max-w-[640px] lg:max-w-[1080px] mx-auto'
 
 type Props = {
   group: Group
@@ -218,96 +224,113 @@ export default function GroupDetailPage({
   }
 
   const showFab = !loading && (tab === 'expenses' || tab === 'calendar')
+  const openNewExpense = () => setExpenseSheet({ mode: 'new' })
 
   return (
-    <main className="min-h-screen bg-app pb-28">
-      <div className="sticky top-0 z-10 bg-app">
-        <Header
-          group={group}
-          onBack={onBack}
-          onOpenSettings={onOpenSettings}
-        />
-      </div>
+    <main className="min-h-screen bg-app pb-28 lg:pb-16 lg:pl-64">
+      <Sidebar
+        groupName={group.name}
+        tab={tab}
+        setTab={setTab}
+        onBack={onBack}
+        onOpenSettings={onOpenSettings}
+        onAddExpense={openNewExpense}
+        canAddExpense={!loading}
+      />
 
-      <div className="max-w-[480px] mx-auto px-4 pt-1">
+      <Header group={group} onBack={onBack} onOpenSettings={onOpenSettings} />
+
+      <div className={`${COLUMN} px-4 sm:px-6 lg:px-10 pt-1 lg:pt-8`}>
+        {/* Desktop page title — the sidebar already names the group. */}
+        <h1 className="hidden lg:block mb-5 font-display text-[30px] leading-none tracking-[-0.01em] text-ink">
+          {TABS.find((t) => t.key === tab)?.label}
+        </h1>
+
         {error && (
-          <div
-            role="alert"
-            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4"
-          >
+          <div role="alert" className="alert-error mb-4">
             {error}
           </div>
         )}
 
         {loading ? (
           <CenteredSpinner label="Loading expenses" />
-        ) : tab === 'expenses' ? (
-          <ExpensesTab
-            expenses={expenses}
-            categories={categories}
-            categoryMap={categoryMap}
-            nameById={nameById}
-            memberCount={members.length}
-            currentUserId={user?.id}
-            month={activeMonth}
-            setMonth={setMonth}
-            months={months}
-            filterCategoryId={filterCategoryId}
-            setFilterCategoryId={setFilterCategoryId}
-            onOpen={(expense) => setExpenseSheet({ mode: 'edit', expense })}
-          />
-        ) : tab === 'calendar' ? (
-          <CalendarTab
-            expenses={expenses}
-            categoryMap={categoryMap}
-            nameById={nameById}
-            memberCount={members.length}
-            currentUserId={user?.id}
-            month={activeMonth}
-            setMonth={setMonth}
-            months={months}
-            onOpen={(expense) => setExpenseSheet({ mode: 'edit', expense })}
-          />
-        ) : tab === 'categories' ? (
-          <CategoriesTab
-            expenses={expenses}
-            categories={categories}
-            group={group}
-            members={members}
-            month={activeMonth}
-            setMonth={setMonth}
-            months={months}
-            onEditCategory={(category) =>
-              setCategorySheet({ mode: 'edit', category })
-            }
-            onNewCategory={() => setCategorySheet({ mode: 'new' })}
-            onDrillDown={(categoryId) => {
-              setFilterCategoryId(categoryId)
-              setTab('expenses')
-            }}
-          />
         ) : (
-          <SettleTab
-            expenses={expenses}
-            payments={payments}
-            members={members}
-            nameById={nameById}
-            currentUserId={user?.id}
-            onRecordPayment={() => setPaymentSheetOpen(true)}
-            onDeletePayment={handleDeletePayment}
-          />
+          <div key={tab} className="animate-rise-in">
+            {tab === 'expenses' ? (
+              <ExpensesTab
+                expenses={expenses}
+                categories={categories}
+                categoryMap={categoryMap}
+                nameById={nameById}
+                memberCount={members.length}
+                currentUserId={user?.id}
+                month={activeMonth}
+                setMonth={setMonth}
+                months={months}
+                filterCategoryId={filterCategoryId}
+                setFilterCategoryId={setFilterCategoryId}
+                onOpen={(expense) => setExpenseSheet({ mode: 'edit', expense })}
+              />
+            ) : tab === 'calendar' ? (
+              <CalendarTab
+                expenses={expenses}
+                categoryMap={categoryMap}
+                nameById={nameById}
+                memberCount={members.length}
+                currentUserId={user?.id}
+                month={activeMonth}
+                setMonth={setMonth}
+                months={months}
+                onOpen={(expense) => setExpenseSheet({ mode: 'edit', expense })}
+              />
+            ) : tab === 'categories' ? (
+              <CategoriesTab
+                expenses={expenses}
+                categories={categories}
+                group={group}
+                members={members}
+                month={activeMonth}
+                setMonth={setMonth}
+                months={months}
+                onEditCategory={(category) =>
+                  setCategorySheet({ mode: 'edit', category })
+                }
+                onNewCategory={() => setCategorySheet({ mode: 'new' })}
+                onDrillDown={(categoryId) => {
+                  setFilterCategoryId(categoryId)
+                  setTab('expenses')
+                }}
+              />
+            ) : (
+              <SettleTab
+                expenses={expenses}
+                payments={payments}
+                members={members}
+                nameById={nameById}
+                currentUserId={user?.id}
+                onRecordPayment={() => setPaymentSheetOpen(true)}
+                onDeletePayment={handleDeletePayment}
+              />
+            )}
+          </div>
         )}
       </div>
 
+      {/* Floating add button for phones and tablets, pinned to the content
+          column rather than the viewport edge. Desktop uses the sidebar. */}
       {showFab && (
-        <button
-          type="button"
-          onClick={() => setExpenseSheet({ mode: 'new' })}
-          aria-label="Add expense"
-          className="fixed bottom-24 right-6 w-14 h-14 rounded-full bg-brand text-white shadow-lg hover:bg-brand-dark transition grid place-items-center z-20"
-        >
-          <PlusIcon size={24} />
-        </button>
+        <div className="lg:hidden fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-20 pointer-events-none">
+          <div className={`${COLUMN} px-4 sm:px-6 flex justify-end`}>
+            <button
+              type="button"
+              onClick={openNewExpense}
+              aria-label="Add expense"
+              className="pointer-events-auto w-14 h-14 rounded-full bg-brand text-white shadow-raised hover:bg-brand-dark active:scale-95 transition grid place-items-center"
+            >
+              <PlusIcon size={24} strokeWidth={2.2} />
+            </button>
+          </div>
+        </div>
       )}
 
       <BottomNav tab={tab} setTab={setTab} />
@@ -367,6 +390,7 @@ function defaultDateFor(month: string): string {
   return monthKey(today) === month ? today : `${month}-01`
 }
 
+/** Phone + tablet top bar. Desktop gets the same controls from the sidebar. */
 function Header({
   group,
   onBack,
@@ -376,55 +400,29 @@ function Header({
   onBack: () => void
   onOpenSettings: () => void
 }) {
+  const iconButton =
+    'w-11 h-11 shrink-0 grid place-items-center rounded-full text-ink/75 hover:bg-black/5 hover:text-ink transition'
   return (
-    <header className="bg-app">
-      <div className="max-w-[480px] mx-auto px-3 py-2 flex items-center gap-1.5">
+    <header className="lg:hidden sticky top-0 z-10 bg-app/85 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+      <div className={`${COLUMN} px-2 sm:px-4 py-1.5 flex items-center gap-1.5`}>
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back"
-          className="w-11 h-11 shrink-0 grid place-items-center rounded-xl text-gray-700 hover:bg-black/5 hover:text-ink transition"
+          aria-label="Back to groups"
+          className={iconButton}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M19 12H5" />
-            <path d="M12 19l-7-7 7-7" />
-          </svg>
+          <ArrowLeftIcon size={20} />
         </button>
-        <div className="flex-1 min-w-0 text-center">
-          <h1 className="text-lg font-semibold text-ink truncate">
-            {group.name}
-          </h1>
-        </div>
+        <h1 className="flex-1 min-w-0 text-center text-[17px] font-semibold tracking-[-0.01em] text-ink truncate">
+          {group.name}
+        </h1>
         <button
           type="button"
           onClick={onOpenSettings}
           aria-label="Group settings"
-          className="w-11 h-11 shrink-0 grid place-items-center rounded-xl text-gray-700 hover:bg-black/5 hover:text-ink transition"
+          className={iconButton}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
+          <GearIcon size={20} />
         </button>
       </div>
     </header>
