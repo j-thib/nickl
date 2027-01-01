@@ -7,6 +7,7 @@ A free, installable Splitwise alternative built as a Progressive Web App. Create
 - 💸 Expense logging with splits by percentage, exact amount or shares
 - 🗓️ Month-by-month calendar view of everything the group has spent
 - 🔎 Date-range filtering — this month, last 30 days, year to date, custom…
+- 🧾 Search, and CSV export of whatever is listed
 - 🏷️ Categories with per-category default splits and monthly breakdowns
 - 🕘 Activity log of every change, with undo for deletions
 - 🤝 Groups joined by 6-character invite codes
@@ -99,6 +100,20 @@ The **Calendar** tab stays month-by-month, and follows the range whenever the
 range is a single calendar month. **Settle** always covers the group's whole
 history — balances for part of a period wouldn't mean anything. The logic is
 in [`src/lib/dateRange.ts`](./src/lib/dateRange.ts).
+
+## Search and export
+
+The **Expenses** tab has a search box that matches an expense's description,
+category, who paid, and amount. Words can be in any order (`riley pizza`), and
+a number such as `42` or `$42.10` is matched against the amount. Search works
+inside the selected date range and category; when that comes up empty but
+there are matches elsewhere, one button widens it to all time.
+
+**Export** downloads whatever is currently listed — after the date range,
+category and search — as a CSV file, one row per expense with a column for
+each person's share. Text that a spreadsheet would treat as a formula is
+escaped. See [`src/lib/csv.ts`](./src/lib/csv.ts) and
+[`src/lib/expenseSearch.ts`](./src/lib/expenseSearch.ts).
 
 ## Activity log and undo
 

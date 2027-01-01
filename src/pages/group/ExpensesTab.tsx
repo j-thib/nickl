@@ -1,18 +1,27 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import DateRangeBar from '../../components/DateRangeBar'
 import EmptyState from '../../components/EmptyState'
-import { ReceiptIcon } from '../../components/Icon'
+import {
+  CloseIcon,
+  DownloadIcon,
+  ReceiptIcon,
+  SearchIcon,
+} from '../../components/Icon'
 import ExpenseRow, { ExpenseList } from './ExpenseRow'
 import { UNCATEGORIZED_COLOR, withAlpha } from '../../lib/categories'
 import { formatDayShort, formatWeekday, todayISO } from '../../lib/dates'
-import { inRange, rangeLabel } from '../../lib/dateRange'
+import { downloadCsv, expensesToCsv, exportFilename } from '../../lib/csv'
+import { inRange, presetRange, rangeLabel } from '../../lib/dateRange'
 import type { DateRange } from '../../lib/dateRange'
+import { matchesQuery } from '../../lib/expenseSearch'
 import { formatUSD } from '../../lib/money'
 import type { ExpenseCategory } from '../../lib/database.types'
 import { UNCATEGORIZED } from './types'
 import type { CategoryMap, ExpenseWithSplits } from './types'
 
 type Props = {
+  /** Used to name the exported file. */
+  groupName: string
   expenses: ExpenseWithSplits[]
   categories: ExpenseCategory[]
   categoryMap: CategoryMap
@@ -29,6 +38,7 @@ type Props = {
 }
 
 export default function ExpensesTab({
+  groupName,
   expenses,
   categories,
   categoryMap,
@@ -43,6 +53,9 @@ export default function ExpensesTab({
   setFilterCategoryId,
   onOpen,
 }: Props) {
+  const [query, setQuery] = useState('')
+  const searching = query.trim() !== ''
+
   const inPeriod = useMemo(
     () =>
       expenses
@@ -55,12 +68,40 @@ export default function ExpensesTab({
     [expenses, range],
   )
 
-  const rows = useMemo(() => {
-    if (!filterCategoryId) return inPeriod
-    if (filterCategoryId === UNCATEGORIZED)
-      return inPeriod.filter((e) => e.category_id === null)
-    return inPeriod.filter((e) => e.category_id === filterCategoryId)
-  }, [inPeriod, filterCategoryId])
+  const { rows, matchesAnywhere } = useMemo(() => {
+    const matches = (e: ExpenseWithSplits) =>
+      matchesQuery(
+        {
+          description: e.description,
+          amount: e.amount,
+          categoryName: e.category_id
+            ? (categoryMap[e.category_id]?.name ?? '')
+            : 'Uncategorized',
+          payerName: nameById[e.paid_by] ?? '',
+        },
+        query,
+      )
+    return {
+      rows: inPeriod.filter(
+        (e) =>
+          (!filterCategoryId ||
+            (filterCategoryId === UNCATEGORIZED
+              ? e.category_id === null
+              : e.category_id === filterCategoryId)) &&
+          matches(e),
+      ),
+      // How many the search would find with no date range or category in
+      // the way — offered as a way out when the current view comes up empty.
+      matchesAnywhere: query.trim() === '' ? 0 : expenses.filter(matches).length,
+    }
+  }, [expenses, inPeriod, filterCategoryId, query, categoryMap, nameById])
+
+  function exportRows() {
+    downloadCsv(
+      exportFilename(groupName, range.from, range.to),
+      expensesToCsv(rows, nameById, categoryMap),
+    )
+  }
 
   // Consecutive same-day expenses share a header.
   const days = useMemo(() => {
@@ -126,6 +167,47 @@ export default function ExpensesTab({
         latest={latest}
       />
 
+      {/* Search + export. Both act on what the range and category filter
+          leave in view. */}
+      <div className="mt-3 lg:mt-5 flex items-center gap-2">
+        <label className="relative flex-1 min-w-0 flex items-center">
+          <span className="sr-only">Search expenses</span>
+          <SearchIcon
+            size={17}
+            className="absolute left-3.5 text-muted pointer-events-none"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search description, person, amount…"
+            enterKeyHint="search"
+            className="field !pl-10 !pr-10 !rounded-full [&::-webkit-search-cancel-button]:hidden"
+          />
+          {searching && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-1.5 w-9 h-9 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-black/5 transition"
+            >
+              <CloseIcon size={16} />
+            </button>
+          )}
+        </label>
+        <button
+          type="button"
+          onClick={exportRows}
+          disabled={rows.length === 0}
+          aria-label={`Export ${rows.length} expense${rows.length === 1 ? '' : 's'} as CSV`}
+          title="Export what’s listed as a CSV file"
+          className="btn btn-secondary shrink-0 !px-3.5 sm:!px-4"
+        >
+          <DownloadIcon size={18} />
+          <span className="hidden sm:inline">Export</span>
+        </button>
+      </div>
+
       <div className="lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
         <div className="min-w-0">
           {/* Phone + tablet: running total and a chip rail. Desktop moves
@@ -159,19 +241,42 @@ export default function ExpensesTab({
           </div>
 
           {days.length === 0 ? (
-            <EmptyState
-              icon={ReceiptIcon}
-              title={
-                filterCategoryId
-                  ? 'Nothing in this category'
-                  : 'Nothing logged in this period'
-              }
-              body={
-                expenses.length === 0
-                  ? 'Add the first expense to get started.'
-                  : 'Try a wider date range, or add an expense.'
-              }
-            />
+            <>
+              <EmptyState
+                icon={ReceiptIcon}
+                title={
+                  searching
+                    ? 'No matches'
+                    : filterCategoryId
+                      ? 'Nothing in this category'
+                      : 'Nothing logged in this period'
+                }
+                body={
+                  searching
+                    ? matchesAnywhere > 0
+                      ? `Nothing in this view matches “${query.trim()}”.`
+                      : `Nothing matches “${query.trim()}”.`
+                    : expenses.length === 0
+                      ? 'Add the first expense to get started.'
+                      : 'Try a wider date range, or add an expense.'
+                }
+              />
+              {searching && matchesAnywhere > 0 && (
+                <div className="-mt-6 pb-8 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRange(presetRange('all-time'))
+                      setFilterCategoryId(null)
+                    }}
+                    className="btn btn-secondary"
+                  >
+                    Show {matchesAnywhere} match
+                    {matchesAnywhere === 1 ? '' : 'es'} from all time
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             days.map((day) => (
               <section key={day.date} className="mb-5">

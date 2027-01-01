@@ -449,6 +449,7 @@ export default function GroupDetailPage({
           <div key={tab} className="animate-rise-in">
             {tab === 'expenses' ? (
               <ExpensesTab
+                groupName={group.name}
                 expenses={expenses}
                 categories={categories}
                 categoryMap={categoryMap}

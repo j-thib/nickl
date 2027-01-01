@@ -119,6 +119,25 @@ export function ArrowRightIcon(p: IconProps) {
   )
 }
 
+export function SearchIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 4.5 4.5" />
+    </Svg>
+  )
+}
+
+/** Arrow into a tray — export / download. */
+export function DownloadIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M5 19h14" />
+    </Svg>
+  )
+}
+
 export function CloseIcon(p: IconProps) {
   return (
     <Svg {...p}>
