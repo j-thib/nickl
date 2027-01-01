@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 import { CenteredSpinner } from '../components/Spinner'
 import SplitSlider from '../components/SplitSlider'
 import Avatar from '../components/Avatar'
-import { ArrowLeftIcon } from '../components/Icon'
+import { ArrowLeftIcon, CopyIcon } from '../components/Icon'
 import type { Group, GroupMember } from '../lib/database.types'
 
 type Props = {
@@ -397,19 +397,7 @@ export default function GroupSettingsPage({
                   aria-label="Copy invite code"
                   className="shrink-0 -mr-2 flex items-center gap-1.5 px-3 min-h-[40px] rounded-full text-sm font-semibold text-brand hover:bg-brand/10 transition"
                 >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
+                  <CopyIcon size={16} />
                   Copy
                 </button>
               </div>
